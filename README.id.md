@@ -45,11 +45,17 @@ Repo publik aman: URL Web App dan kode rahasia tidak ada di file, hanya tersimpa
 3. Buka aplikasinya, masuk tab **Pengaturan**, isi URL Web App dan kode rahasia, pencet **Simpan dan tes**.
 4. Pencet **Minta simpan permanen** supaya data di HP tidak dihapus otomatis.
 
+## Line 3 dengan dan tanpa callender
+
+- Tipe injection memakai callender: titik Tipisin, timer open mill, roll, dan Masuk Callender tetap dipakai.
+- Tipe non injection (centang Pakai callender dimatikan): sleeting dilakukan di open mill. Titik yang dicatat Masuk Open Mill, Mulai Potong Sleeting, Ujung Depan Masuk Conveyor, Ujung Belakang Keluar Open Mill, lalu conveyor dan packing.
+- Durasi Open Mill non injection dihitung sampai Mulai Potong Sleeting, dan Durasi Callender diganti Durasi Sleeting.
+
 ## Cara data masuk ke Sheet
 
 - Data dikirim otomatis beberapa detik setelah ada perubahan, dan saat sinyal kembali. Status di pojok kanan atas: "Terkirim", "belum terkirim", atau "Offline, menunggu". Pencet status itu untuk kirim sekarang.
 - Satu pengamatan = satu blok baris di Input Data, diawali satu baris kosong sebagai pemisah supaya Jarak antar Batch tidak menyambung ke pengamatan lain.
-- Kolom **AI (ID App)** dipakai aplikasi untuk menimpa blok yang sama saat data dikirim ulang. Jangan diubah.
+- Kolom **AL (ID App)** dipakai aplikasi untuk menimpa blok yang sama saat data dikirim ulang. Jangan diubah.
 - Batch yang ditandai "Ada batch terlewat sebelum ini" otomatis diberi satu baris kosong di depannya.
 - Menghapus pengamatan di Riwayat juga mengosongkan bloknya di Sheet.
 - Template punya rumus sampai baris 204. Kalau penuh, aplikasi memberi pesan, lalu buat file baru dari template.
