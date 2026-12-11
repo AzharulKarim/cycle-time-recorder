@@ -256,13 +256,12 @@ const P=[
  {k:'sir',n:'Sirine Open Mill',d:'Sirine bunyi, open mill siap terima batch ini. Bebas urutan',free:1},
  {k:'load',n:'Loading',d:'Operator mulai memasukkan masterbatch ke kneader'},
  {k:'stk',n:'Start Timer Kneader',d:'Ram kneader turun dan timer mulai'},
- {k:'tkk',n:'Timer Kneader Kelar',d:'Timer kneader selesai'},
  {k:'kel',n:'Mulai Keluarkan Karet',d:'Karet mulai dikeluarkan dari kneader'},
  {k:'conv',n:'Conveyor / Orang Mulai Jalan',d:'Karet selesai keluar, conveyor atau orang mulai jalan'},
  {k:'mom',n:'Masuk Open Mill',d:'Karet masuk nip open mill. Wajib dicatat'},
- {k:'tip',n:'Tipisin',d:'Mulai proses tipis, hanya tipe tertentu',opt:1,cal:1},
- {k:'som',n:'Start Timer Open Mill',d:'Timer open mill mulai',cal:1},
- {k:'omk',n:'Timer Open Mill Kelar',d:'Timer open mill selesai',cal:1},
+ {k:'tip',n:'Tipisin',d:'Mulai proses tipis, hanya tipe tertentu',opt:1},
+ {k:'som',n:'Start Timer Open Mill',d:'Timer open mill mulai'},
+ {k:'omk',n:'Timer Open Mill Kelar',d:'Timer open mill selesai'},
  {k:'roll',n:'Bikin Roll',d:'Mulai membuat gulungan',cal:1},
  {k:'rolll',n:'Roll Terakhir Terbuat',d:'Rollingan terakhir selesai, silinder open mill kosong',cal:1},
  {k:'mcal',n:'Masuk Callender',d:'Lembaran pertama masuk callender',first:1,cal:1},
@@ -275,7 +274,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.2.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.3.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -340,7 +339,7 @@ $('#f-date').value=s.date||today();$('#f-line').value=s.line||'Line 1';$('#f-pro
 if(s.proc==='mb')s.proc='compound';const mb=false;$('#v-catat').classList.toggle('mb',mb);$('#cpwrap').hidden=mb;$('#mbwait').hidden=!mb;$('#w-line').hidden=mb;$('#dock').classList.toggle('hide',mb||!$('#v-catat').classList.contains('on'));if(mb)return;
 renderTabs();
 const nk=nextKey(b);
-const G=[{id:'kn',n:'Kneader',k:['sir','load','stk','tkk','kel','conv']},{id:'om',n:'Open Mill',k:['mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender sampai Packing':'Sleeting sampai Packing',k:['mcal','mps','udc','ubo','ubc','pk0','pk1']}];
+const G=[{id:'kn',n:'Kneader',k:['sir','load','stk','kel','conv']},{id:'om',n:'Open Mill',k:['mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender sampai Packing':'Sleeting sampai Packing',k:['mcal','mps','udc','ubo','ubc','pk0','pk1']}];
 let rows='';
 const all=pts(b);for(const g of G){const ps=all.filter(x=>g.k.includes(x.p.k));const need=ps.filter(x=>!x.p.free&&!x.p.opt);const got=need.filter(x=>T(b,x.key)).length;
 const key=b.id+':'+g.id,open=key in UO?UO[key]:ps.some(x=>x.key===nk);
@@ -374,7 +373,7 @@ dock();lists()}
 function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,'sir')?null:s.batches.length-1}
 function dock(){const s=ses(),b=act(),nk=nextKey(b);$('#nx').textContent='B'+(s.active+1)+', '+(nk?ptName(b,nk):'batch selesai');$('#b-next').disabled=!nk;
 const st=sirTarget();$('#b-sir').innerHTML='Sirine<br>B'+((st==null?s.batches.length:st)+1);
-$('#b-tip').hidden=!(useCal(b)&&T(b,'mom')&&!T(b,'som')&&!T(b,'tip'))}
+$('#b-tip').hidden=!(T(b,'mom')&&!T(b,'som')&&!T(b,'tip'))}
 
 /* event */
 $('#btabs').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const s=ses();
