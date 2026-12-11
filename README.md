@@ -1,57 +1,74 @@
-# Pencatat cycle time
+# Cycle Time Recorder
 
-Aplikasi time study line compound untuk HP. Bisa dipasang ke layar utama, tetap jalan tanpa sinyal, dan data dikirim ke Google Sheets lewat Apps Script.
+**English** | [Bahasa Indonesia](README.id.md)
 
-## Isi folder
+A mobile time study recorder for rubber compound lines. It installs to the home screen as a Progressive Web App, keeps working without signal on the production floor, and sends observations to Google Sheets through Google Apps Script.
 
-| File | Fungsi |
+**Live app:** https://azharulkarim.github.io/cycle-time-recorder/
+
+## Features
+
+- **One tab per kneader batch.** Batches that overlap (the next batch loads before the previous one finishes packing) are recorded side by side.
+- **One tap per observation point.** Each point is stamped with the phone clock to the second, from Sirine Open Mill and Loading through Packing Selesai.
+- **Stage groups with live durations.** Points are grouped into Kneader, Open Mill, and Callender to Packing. A summary at the top of each batch shows Kneader, Transfer, Open Mill, Callender, and Batch Off to Packing durations, the gap between batches, the Sirine to Loading difference, and the number of consecutive batches of the same type.
+- **Field friendly input.** Optional points (Tipisin), free order points (Sirine), manual time entry for a missed tap (flagged as manual), notes per point, an order check, and a flag for a skipped batch.
+- **Offline first.** Data is stored on the phone and queued until the connection returns.
+- **Google Sheets sync.** Each observation is written as one block of rows in the Input Data sheet of the time study template, in the same column order, so the template formulas calculate immediately.
+- **Built in tools.** Time difference calculator, list of times to durations, and unit and capacity conversion.
+
+## Tech stack
+
+| Part | Technology |
 | --- | --- |
-| index.html | Aplikasinya |
-| manifest.webmanifest | Supaya bisa dipasang seperti aplikasi |
-| sw.js | Supaya tetap terbuka tanpa sinyal |
-| icon-192.png, icon-512.png, icon-maskable-512.png, apple-touch-icon.png | Ikon aplikasi |
-| apps-script/Code.gs | Penerima data di Google Sheets, **tidak perlu diunggah ke GitHub** |
+| App | Single file HTML, CSS and JavaScript, no build step |
+| Offline and install | Web App Manifest and Service Worker |
+| Local storage | Browser localStorage with persistent storage request |
+| Backend | Google Apps Script Web App |
+| Database | Google Sheets (time study template) |
+| Hosting | GitHub Pages |
 
-## Langkah 1, siapkan Google Sheets
+## Repository contents
 
-1. Unggah `Panduan Time Study Line Compound.xlsx` ke Google Drive, buka dengan Google Sheets, lalu pilih File, Simpan sebagai Google Spreadsheet.
-2. Di sheet **Input Data**, hapus isi sel kuning baris 5 sampai 7 (data contoh). Jangan hapus kolom rumus abu abu.
-3. Pilih Ekstensi, Apps Script. Hapus isi `Code.gs` bawaan, tempel isi `apps-script/Code.gs`.
-4. Ganti `GANTI_DENGAN_KODE_RAHASIA_KAMU` dengan kode buatanmu sendiri, lalu simpan.
-5. Pilih Terapkan, Deployment baru, jenis **Aplikasi web**:
-   - Jalankan sebagai: **Saya**
-   - Yang memiliki akses: **Siapa saja**
-6. Izinkan akses saat diminta, lalu salin **URL aplikasi web** (berakhiran `/exec`).
+| File | Purpose |
+| --- | --- |
+| `index.html` | The app |
+| `manifest.webmanifest` | Install metadata |
+| `sw.js` | Offline cache |
+| `icon-*.png`, `apple-touch-icon.png` | App icons |
 
-"Siapa saja" diperlukan supaya HP bisa mengirim data tanpa login Google. Yang bisa menulis ke Sheet hanya yang tahu kode rahasia.
+The Apps Script backend (`Code.gs`) is kept outside this repository and pasted into the Google Sheet's script editor.
 
-Kalau nanti `Code.gs` diubah: Terapkan, Kelola deployment, edit, pilih Versi baru. URL-nya tetap sama.
+## Setup
 
-## Langkah 2, unggah ke GitHub Pages
+### 1. Google Sheets backend
 
-1. Buat repository baru di GitHub, misalnya `cycle-time`, set **Public** (GitHub Pages gratis untuk repo publik).
-2. Unggah semua file di folder ini **kecuali folder apps-script** (Add file, Upload files).
-3. Buka Settings, Pages. Di Source pilih **Deploy from a branch**, branch `main`, folder `/ (root)`, Save.
-4. Tunggu 1 sampai 2 menit. Alamatnya: `https://USERNAME.github.io/cycle-time/`
+1. Upload the time study template to Google Drive and save it as a Google Sheet.
+2. In the **Input Data** sheet, clear the sample values in the yellow cells of rows 5 to 7 (columns A to Y). Keep the gray formula columns.
+3. Open **Extensions, Apps Script**, paste `Code.gs`, and replace the secret code with your own.
+4. Deploy as a **Web app**: execute as **Me**, access **Anyone**. Copy the URL ending in `/exec`.
 
-Repo publik aman: URL Web App dan kode rahasia tidak ada di file, hanya tersimpan di HP.
+Access "Anyone" lets the phone send data without a Google login. Writes are only accepted with the secret code.
 
-## Langkah 3, pasang di HP
+### 2. Hosting
 
-1. Buka alamat GitHub Pages tadi di Chrome (Android) atau Safari (iPhone).
-2. Android: menu titik tiga, **Instal aplikasi** atau Tambahkan ke layar utama. iPhone: tombol Bagikan, **Tambahkan ke Layar Utama**.
-3. Buka aplikasinya, masuk tab **Pengaturan**, isi URL Web App dan kode rahasia, pencet **Simpan dan tes**.
-4. Pencet **Minta simpan permanen** supaya data di HP tidak dihapus otomatis.
+GitHub Pages serves the app from the `main` branch root.
 
-## Cara data masuk ke Sheet
+### 3. Phone
 
-- Data dikirim otomatis beberapa detik setelah ada perubahan, dan saat sinyal kembali. Status di pojok kanan atas: "Terkirim", "belum terkirim", atau "Offline, menunggu". Pencet status itu untuk kirim sekarang.
-- Satu pengamatan = satu blok baris di Input Data, diawali satu baris kosong sebagai pemisah supaya Jarak antar Batch tidak menyambung ke pengamatan lain.
-- Kolom **AI (ID App)** dipakai aplikasi untuk menimpa blok yang sama saat data dikirim ulang. Jangan diubah.
-- Batch yang ditandai "Ada batch terlewat sebelum ini" otomatis diberi satu baris kosong di depannya.
-- Menghapus pengamatan di Riwayat juga mengosongkan bloknya di Sheet.
-- Template punya rumus sampai baris 204. Kalau penuh, aplikasi memberi pesan, lalu buat file baru dari template.
+1. Open the live app in Chrome (Android) or Safari (iPhone) and choose **Install app** or **Add to Home Screen**.
+2. In the **Pengaturan** tab, enter the Web App URL and the secret code, then tap **Simpan dan tes**.
+3. Tap **Minta simpan permanen** so the browser does not clear local data.
 
-## Kalau mengubah aplikasi
+The Web App URL and secret code are stored only on the phone, never in this repository.
 
-Naikkan angka `VERSION` di `sw.js` (misalnya `ct-1.0.1`) dan `VER` di `index.html`, lalu unggah ulang. HP akan memakai versi baru setelah aplikasi ditutup dan dibuka lagi.
+## How data is written
+
+- One observation becomes one block of rows, preceded by an empty separator row so the gap between batches never spans two observations.
+- Column **AI (ID App)** identifies each row, so sending again overwrites the same block instead of duplicating it.
+- A batch flagged as having a skipped batch before it gets an empty row in front of it.
+- Deleting an observation in the app also clears its block in the sheet.
+- The template has formulas down to row 204. When it is full, the app shows a message.
+
+## Updating the app
+
+Bump `VERSION` in `sw.js` and `VER` in `index.html`, then push. Phones pick up the new version after the app is closed and opened again.
