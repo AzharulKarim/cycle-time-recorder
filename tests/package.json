@@ -1,0 +1,12 @@
+{
+  "name": "cycle-time-recorder-tests",
+  "private": true,
+  "type": "module",
+  "description": "Tes otomatis untuk aplikasi Pencatat cycle time dan Code.gs",
+  "scripts": {
+    "test": "node --test --test-concurrency=1 apps-script.test.mjs app.test.mjs"
+  },
+  "devDependencies": {
+    "playwright": "1.63.0"
+  }
+}

@@ -1,0 +1,179 @@
+// Tes aplikasi di browser: alur pencatatan, salinan Excel, dan sinkron ke server Apps Script palsu.
+import { test, before, after, beforeEach, afterEach } from 'node:test';
+import assert from 'node:assert/strict';
+import { chromium } from 'playwright';
+import { startStatic, startMock } from './helpers.mjs';
+
+let app, mock, browser, ctx, page;
+const wait = ms => new Promise(r => setTimeout(r, ms));
+
+before(async () => {
+  app = await startStatic();
+  mock = await startMock();
+  browser = await chromium.launch();
+});
+after(async () => {
+  await browser?.close();
+  await app?.close();
+  await mock?.close();
+});
+beforeEach(async () => {
+  mock.log.length = 0;
+  mock.mode.slowTipe = mock.mode.failTipe = '';
+  // Konteks baru = HP baru: penyimpanan kosong, service worker tidak dipakai supaya selalu memuat file terbaru
+  ctx = await browser.newContext({ viewport: { width: 360, height: 740 }, serviceWorkers: 'block', permissions: ['clipboard-read', 'clipboard-write'] });
+  page = await ctx.newPage();
+  page.errors = [];
+  page.on('pageerror', e => page.errors.push(String(e)));
+  await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  await page.goto(app.url);
+});
+afterEach(async () => {
+  assert.deepEqual(page.errors, [], 'tidak ada error JavaScript');
+  await ctx.close();
+});
+
+async function connect(secret = 'k') {
+  await page.click('[data-tab=atur]');
+  await page.fill('#cfg-url', mock.url);
+  await page.fill('#cfg-sec', secret);
+  await page.click('#cfg-save');
+  await page.waitForFunction(() => /Tersambung|Belum/.test(document.querySelector('#cfg-msg').textContent));
+  await page.click('[data-tab=catat]');
+}
+async function observation(line, tipe, { pn = '1', noCallender = false } = {}) {
+  if (!(await page.isVisible('#setup'))) await page.click('#b-new');
+  await page.selectOption('#f-line', line);
+  await page.click('#b-setup');
+  await page.fill('[data-f=tipe]', tipe);
+  await page.fill('[data-f=pn]', pn);
+  if (noCallender) await page.uncheck('[data-f=cal]');
+  await page.click('[data-a=meta]');
+}
+async function tapAll() {
+  const names = [];
+  while (!(await page.isDisabled('#b-next'))) {
+    names.push((await page.innerText('#nx')).split(', ').slice(1).join(', '));
+    await page.click('#b-next');
+  }
+  return names;
+}
+const deleted = () => page.evaluate(() => JSON.parse(localStorage.getItem('ct2.deleted') || '[]').length);
+const until = async (fn, ms = 10000) => { const t = Date.now(); while (Date.now() - t < ms) { if (await fn()) return true; await wait(200); } return false; };
+
+test('langkah pengamatan: line wajib dipilih dan terkunci setelah ada pencetan', async () => {
+  assert.ok(await page.isVisible('#setup'));
+  assert.ok(!(await page.isVisible('#dock')), 'tombol Pencet belum muncul');
+  await page.click('#b-setup');
+  assert.match(await page.innerText('#toast'), /Pilih line/);
+  await observation('Line 1', 'TN 7052');
+  assert.equal(await page.locator('#b-ubah').count(), 1, 'Ubah ada sebelum ada pencetan');
+  await page.click('#b-next');
+  assert.equal(await page.locator('#b-ubah').count(), 0, 'Ubah hilang setelah ada pencetan');
+});
+
+test('urutan titik Line 1 dan Line 3 tanpa callender', async () => {
+  await observation('Line 1', 'A');
+  const l1 = await tapAll();
+  assert.equal(l1[0], 'Loading');
+  assert.ok(l1.includes('Transfer Selesai') && l1.includes('Masuk Callender') && l1.includes('Bikin Roll'));
+  assert.equal(l1.at(-1), 'Packing Selesai');
+
+  await observation('Line 3', 'B', { pn: '2', noCallender: true });
+  const l3 = await tapAll();
+  assert.ok(!l3.includes('Masuk Callender P/N 1') && !l3.includes('Bikin Roll'), 'tanpa callender dan roll');
+  assert.ok(l3.includes('Start Timer Open Mill') && l3.includes('Timer Open Mill Kelar'), 'timer open mill tetap ada');
+  assert.ok(l3.includes('Mulai Potong Sleeting P/N 2') && l3.includes('Ujung Belakang Keluar Open Mill P/N 2'), 'sleeting per P/N');
+});
+
+test('salinan Excel punya kolom sesuai template', async () => {
+  await observation('Line 1', 'A');
+  await page.click('#b-next');
+  await page.click('[data-tab=riwayat]');
+  await page.click('[data-h=open]');
+  await page.click('#b-copyh');
+  const [head] = (await page.evaluate(() => navigator.clipboard.readText())).split('\n');
+  const h = head.split('\t');
+  assert.equal(h.length, 29);
+  assert.deepEqual([h[0], h[7], h[8], h[13], h[27], h[28]], ['No', 'Ukuran', 'Sirine Open Mill', 'Transfer Selesai', 'Catatan', 'Jumlah Setting Pisau']);
+});
+
+test('data terkirim ke Sheet setelah dipencet', async () => {
+  await connect();
+  await observation('Line 1', 'KIRIM');
+  await page.click('#b-next');
+  assert.ok(await until(() => mock.log.some(x => x.action === 'upsert' && x.tipe === 'KIRIM')));
+  assert.ok(await until(async () => /Terkirim/.test(await page.innerText('#sync'))));
+});
+
+test('pengamatan yang balasan kirimnya hilang tetap dihapus dari Sheet', { timeout: 90000 }, async () => {
+  await connect();
+  mock.mode.slowTipe = 'HANTU';
+  await observation('Line 1', 'HANTU');
+  await page.click('#b-next');
+  assert.ok(await until(() => mock.log.some(x => x.tipe === 'HANTU')));
+  await page.click('[data-tab=riwayat]');
+  await page.click('[data-h=del]');
+  await page.click('[data-h=del]');
+  assert.equal(await deleted(), 1, 'perintah hapus masuk antrean');
+  await wait(21000);
+  mock.mode.slowTipe = '';
+  await page.click('#sync');
+  assert.ok(await until(async () => (await deleted()) === 0), 'antrean hapus terkirim');
+  assert.ok(mock.log.some(x => x.action === 'delete'));
+});
+
+test('satu pengamatan yang ditolak tidak menahan pengamatan lain', async () => {
+  await connect();
+  mock.mode.failTipe = 'RUSAK';
+  await observation('Line 1', 'RUSAK');
+  await page.click('#b-next');
+  await observation('Line 2', 'BAGUS');
+  await page.click('#b-next');
+  assert.ok(await until(() => mock.log.some(x => x.tipe === 'BAGUS')), 'pengamatan BAGUS tetap dikirim');
+  await page.click('[data-tab=atur]');
+  assert.ok(await until(async () => /penuh/.test(await page.innerText('#cfg-msg'))));
+});
+
+test('pengamatan yang dikosongkan dihapus dari Sheet', async () => {
+  await connect();
+  await observation('Line 1', 'KOSONG');
+  await page.click('#b-next');
+  assert.ok(await until(async () => /Terkirim/.test(await page.innerText('#sync'))));
+  await page.click('[data-a=delb]');
+  await page.click('[data-a=delb]');
+  assert.ok(await until(() => mock.log.some(x => x.action === 'delete')));
+});
+
+test('gagal simpan di HP terlihat dan hilang setelah pulih', async () => {
+  await observation('Line 1', 'A');
+  await page.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('penuh'); }; });
+  await page.click('#b-next');
+  assert.ok(await page.isVisible('#saveerr'));
+  assert.match(await page.innerText('#sync'), /Gagal simpan/);
+  await page.evaluate(() => { Storage.prototype.setItem = window.__set; });
+  await page.click('#b-next');
+  assert.ok(!(await page.isVisible('#saveerr')));
+});
+
+test('setting pisau dicatat per kejadian', async () => {
+  await connect();
+  await page.selectOption('#f-line', 'Line 3');
+  await page.click('#b-setup');
+  await page.fill('[data-f=tipe]', 'PISAU');
+  await page.fill('[data-f=pn]', '2');
+  await page.fill('[data-sz="1:t"]', '3');
+  await page.fill('[data-sz="1:l"]', '500');
+  await page.click('[data-a=meta]');
+  await page.click('[data-a=grp] >> nth=2').catch(() => {});
+  for (let i = 0; i < 2; i++) {
+    await page.click('[data-a=spstart][data-pn="2"]');
+    await wait(1100);
+    await page.click('[data-a=spstop]');
+  }
+  assert.equal(await page.locator('.spc').count(), 2);
+  assert.ok(await until(() => mock.log.some(x => x.action === 'upsert' && (x.body.knives || []).length === 2)));
+  const k = mock.log.filter(x => x.action === 'upsert').at(-1).body.knives[0];
+  assert.equal(k.values[4], 2, 'untuk P/N 2');
+  assert.equal(k.values[5], '3x500', 'ukuran ikut P/N 2');
+});

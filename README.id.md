@@ -36,6 +36,19 @@ Akses "Siapa saja" diperlukan supaya HP bisa mengirim data tanpa login Google. D
 
 URL Web App dan kode rahasia hanya tersimpan di HP, tidak ada di repository ini. `Code.gs` di sini adalah template: kode rahasianya masih tulisan pengganti dan tidak menyimpan link spreadsheet apa pun.
 
+## Tes otomatis
+
+Folder `tests` mengecek aplikasi di browser sungguhan dengan server Apps Script palsu, dan mengecek `Code.gs` dengan sheet tiruan. Tidak perlu akun Google.
+
+```
+cd tests
+npm install
+npx playwright install chromium
+npm test
+```
+
+Jalankan sebelum push perubahan. Waktunya sekitar satu menit.
+
 ## Update aplikasi
 
 Naikkan angka `VERSION` di `sw.js` dan `VER` di `index.html`, lalu push. Kalau `apps-script/Code.gs` diubah, tempel lagi di editor Apps Script dan buat **Versi baru** di deployment. HP memakai versi baru setelah aplikasi dibuka sekali, ditutup, lalu dibuka lagi.

@@ -36,6 +36,19 @@ Access "Anyone" lets the phone send data without a Google login. Writes are only
 
 The Web App URL and secret code are stored only on the phone, never in this repository. The `Code.gs` here is a template: the secret code is a placeholder and it holds no link to any spreadsheet.
 
+## Tests
+
+The `tests` folder checks the app in a real browser against a fake Apps Script server, and checks `Code.gs` against mock sheets. No Google account is needed.
+
+```
+cd tests
+npm install
+npx playwright install chromium
+npm test
+```
+
+Run them before pushing a change. They take about one minute.
+
 ## Updating
 
 Bump `VERSION` in `sw.js` and `VER` in `index.html`, then push. After changing `apps-script/Code.gs`, paste it into the Apps Script editor again and deploy a **New version**. Phones pick up the new version after the app is opened once, closed, and opened again.
