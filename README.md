@@ -17,7 +17,7 @@ A mobile time study recorder that installs to the home screen as a Progressive W
 ### 1. Google Sheets backend
 
 1. Prepare a Google Sheet with an input sheet whose columns match the data the app sends.
-2. Open **Extensions, Apps Script**, paste the Apps Script receiver, and set your own secret code.
+2. Open **Extensions, Apps Script**, paste the receiver from [`apps-script/Code.gs`](apps-script/Code.gs), and replace `GANTI_DENGAN_KODE_RAHASIA_KAMU` with your own secret code.
 3. Deploy as a **Web app**: execute as **Me**, access **Anyone**. Copy the URL ending in `/exec`.
 
 Access "Anyone" lets the phone send data without a Google login. Writes are only accepted with the secret code. After changing the script, deploy a **New version** so the change takes effect. The URL stays the same.
@@ -34,8 +34,8 @@ Access "Anyone" lets the phone send data without a Google login. Writes are only
 3. Open the app from the home screen, go to **Pengaturan**, enter the Web App URL and secret code, then tap **Simpan dan tes**.
 4. Tap **Minta simpan permanen** so the browser keeps local data.
 
-The Web App URL and secret code are stored only on the phone, never in this repository.
+The Web App URL and secret code are stored only on the phone, never in this repository. The `Code.gs` here is a template: the secret code is a placeholder and it holds no link to any spreadsheet.
 
 ## Updating
 
-Bump `VERSION` in `sw.js` and `VER` in `index.html`, then push. Phones pick up the new version after the app is opened once, closed, and opened again.
+Bump `VERSION` in `sw.js` and `VER` in `index.html`, then push. After changing `apps-script/Code.gs`, paste it into the Apps Script editor again and deploy a **New version**. Phones pick up the new version after the app is opened once, closed, and opened again.

@@ -232,6 +232,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 #toast{position:fixed;left:50%;top:16px;z-index:20;width:max-content;transform:translate(-50%,-200%);max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:15px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform 200ms ease-out}
 #bub{position:fixed;z-index:15;left:0;top:0;background:var(--co);color:var(--coInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #sug{position:absolute;z-index:25;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);overflow:hidden}#sug button{display:block;width:100%;text-align:left;border-radius:0;background:transparent;min-height:44px;font-weight:500;border-top:1px solid var(--line)}#sug button:first-child{border-top:0}
+#saveerr{position:fixed;left:0;right:0;top:0;z-index:40;background:#b42318;color:#fff;font-weight:600;font-size:14px;line-height:1.35;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
 #toast.on{transform:translate(-50%,0);opacity:1}#toast{opacity:0;pointer-events:none}
 </style>
 <div class="dock" id="dock"><div class="wrap">
@@ -240,6 +241,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
   <div class="nx">Berikutnya: <b id="nx">Loading</b></div>
   <button class="go" id="b-next">Pencet</button>
 </div></div>
+<div id="saveerr" role="alert" hidden>Gagal menyimpan data di HP. Jangan tutup aplikasi. Kalau tersambung ke Sheets, pencet status di pojok kanan atas untuk mengirim, atau salin data dari Riwayat. Pesan ini hilang sendiri kalau penyimpanan sudah berhasil lagi.</div>
 <div id="toast" role="status" aria-live="polite"></div>
 <div id="sug" role="listbox" hidden></div>
 <div id="bub" class="num" hidden aria-hidden="true">00:00:00</div>
@@ -282,7 +284,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.7.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.7.1';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -303,7 +305,9 @@ function dockVis(){const s=ses();$('#dock').classList.toggle('hide',!$('#v-catat
 function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:'',setup:false,created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};S[s.id]=s;cur=s.id;persist();return s}
 const ses=()=>S[cur]||newSession();
 const act=()=>{const s=ses();s.active=Math.min(Math.max(0,s.active|0),s.batches.length-1);return s.batches[s.active]};
-function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(CUR,cur)}catch(e){}}
+let saveErr=false;
+function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(CUR,cur);if(saveErr){saveErr=false;showSaveErr()}}catch(e){saveErr=true;showSaveErr()}}
+function showSaveErr(){const n=document.getElementById('saveerr');if(n)n.hidden=!saveErr;if(typeof setStatus==='function')try{setStatus()}catch(e){}}
 function save(s){s.updated=Date.now();persist();schedule()}
 
 const mmss=ms=>{const x=Math.max(0,Math.round(ms/1000));return Math.floor(x/60)+':'+pad(x%60)};
@@ -460,7 +464,7 @@ return '<div class="card" data-s="'+s.id+'"><h2>'+esc(s.date||'')+', '+(s.proc==
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;const id=b.closest('[data-s]').dataset.s;
 if(b.dataset.h==='open'){cur=id;fromHist=true;persist();render();tab('catat');return}
 if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Yakin? Pencet lagi';return}
-if(S[id]&&S[id].synced){dels.push(id);try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}delete S[id];if(cur===id)cur=null;persist();schedule();if(!cur)ses();render();renderHist()});
+if(S[id]&&(S[id].sent||S[id].synced)){dels.push(id);try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}delete S[id];if(cur===id)cur=null;persist();schedule();if(!cur)ses();render();renderHist()});
 
 /* kalkulator */
 function parseT(v){v=String(v||'').trim();if(!v)return null;if(/^\d{5,6}$/.test(v))v=v.padStart(6,'0').replace(/(\d\d)(\d\d)(\d\d)/,'$1:$2:$3');else if(/^\d{3,4}$/.test(v))v=v.padStart(4,'0').replace(/(\d\d)(\d\d)/,'$1:$2');
@@ -511,16 +515,16 @@ const dirty=s=>!isEmpty(s)&&(!s.synced||s.synced<s.updated);
 let busy=false,timer=null,lastOk=0,lastErr='';
 function setStatus(){const n=Object.values(S).filter(dirty).length+dels.length;let t;
 if(!cfg.url)t='Tersimpan di HP';else if(!navigator.onLine)t=n?'Offline, '+n+' menunggu':'Offline, aman di HP';else if(busy)t='Mengirim ke Sheets…';else if(lastErr&&n)t='Gagal kirim, coba lagi';else if(n)t=n+' belum terkirim';else t=lastOk?'Terkirim '+hms(lastOk).slice(0,5):'Tersambung ke Sheets';
-$('#sync').textContent=t}
+if(saveErr)t='Gagal simpan di HP';$('#sync').textContent=t}
 function schedule(ms=4000){setStatus();clearTimeout(timer);if(cfg.url)timer=setTimeout(syncAll,ms)}
 const spDone=b=>(b.sp||[]).filter(x=>x.z&&x.pn<=pnN(b));
 function knifeRows(s){const out=[];s.batches.forEach((b,i)=>spDone(b).forEach(x=>{const z=szArr(b)[x.pn-1];out.push({key:s.id+':'+b.id+':sp'+x.id,batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,x.pn,z&&(z.t||z.l)?(z.t||'?')+'x'+(z.l||'?'):'',hms(x.a),hms(x.z)]})}));return out}
 function sizeRows(s){const out=[];s.batches.forEach((b,i)=>{const[S0,E0]=perSet(b),pr=useCal(b)?'Callender':'Sleeting';szArr(b).forEach((z,k)=>{const a=T(b,S0+'#'+(k+1)),c=T(b,E0+'#'+(k+1));if(z.t||z.l||a||c)out.push({key:s.id+':'+b.id+':pn'+(k+1),batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,k+1,z.t,z.l,pr,a?hms(a):'',c?hms(c):'']})})});return out}
 function sheetRows(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push({key:s.id+':gap:'+b.id,values:Array(HEAD.length).fill('')});out.push({key:s.id+':'+b.id,values:row(s,b,i)})});return out}
-async function call(body){const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:cfg.secret},body))});const j=await r.json();if(!j.ok)throw new Error(j.error||'Gagal');return j}
+async function call(body){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:cfg.secret},body)),signal:ac.signal})}catch(e){throw new Error(e&&e.name==='AbortError'?'Waktu habis (lebih dari 20 detik), dicoba lagi nanti':(e.message||'Gagal'))}finally{clearTimeout(to)}const j=await r.json();if(!j.ok)throw new Error(j.error||'Gagal');return j}
 async function syncAll(){if(busy||!cfg.url||!navigator.onLine){setStatus();return}busy=true;lastErr='';setStatus();
 try{while(dels.length){await call({action:'delete',sid:dels[0]});dels.shift();try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}
-for(const s of Object.values(S).filter(dirty).sort((a,b)=>a.created-b.created)){const v=s.updated;await call({action:'upsert',sid:s.id,rows:sheetRows(s),sizes:sizeRows(s),knives:knifeRows(s)});s.synced=v;persist()}lastOk=Date.now()}
+for(const s of Object.values(S).filter(dirty).sort((a,b)=>a.created-b.created)){const v=s.updated;await call({action:'upsert',sid:s.id,rows:sheetRows(s),sizes:sizeRows(s),knives:knifeRows(s)});s.synced=v;s.sent=true;persist()}lastOk=Date.now()}
 catch(e){lastErr=String(e.message||e)}finally{busy=false;setStatus();if(lastErr)$('#cfg-msg').textContent='Terakhir gagal: '+lastErr}}
 addEventListener('online',()=>schedule(500));addEventListener('offline',setStatus);setInterval(()=>{if(Object.values(S).some(dirty)||dels.length)syncAll()},60000);
 $('#sync').addEventListener('click',()=>{if(!cfg.url)tab('atur');else syncAll()});
