@@ -131,7 +131,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
     <button id="b-new">Pengamatan baru</button>
     <label class="chk"><input type="checkbox" id="wake"> Layar tetap nyala</label>
   </div>
-  <p class="msg" id="msg">Salin data ke Excel lalu tempel di sel A5 sheet Input Data.</p>
+  <p class="msg" id="msg"></p>
 </section>
 
 <style>
@@ -227,6 +227,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 .dock #b-tip{background:var(--hi)}
 .dock.hide{display:none}
 #toast{position:fixed;left:50%;top:16px;z-index:20;width:max-content;transform:translate(-50%,-200%);max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:15px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform 200ms ease-out}
+#bub{position:fixed;z-index:15;left:0;top:0;background:var(--co);color:var(--coInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #toast.on{transform:translate(-50%,0);opacity:1}#toast{opacity:0;pointer-events:none}
 </style>
 <div class="dock" id="dock"><div class="wrap">
@@ -236,6 +237,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
   <button class="go" id="b-next">Pencet</button>
 </div></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="bub" class="num" hidden aria-hidden="true">00:00:00</div>
 <datalist id="dl-tipe"></datalist>
 
 <script>
@@ -274,8 +276,8 @@ const P=[
  {k:'pk1',n:'Packing Selesai',d:'Packing selesai',last:1}];
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
-const UO={},MO=new Set();
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.4.0';
+const UO={},MO=new Set();let fromHist=false;
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.5.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -289,13 +291,20 @@ function recent(kind){const out=[];const add=v=>{v=String(v||'').trim();if(v&&!o
 for(const s of Object.values(S).sort((a,b)=>b.updated-a.updated))for(const b of [...s.batches].reverse()){if(kind==='tipe')add(b.tipe);else if(kind==='kg')add(b.kg);else for(const z of (b.sz||[]))if(z.t&&z.l)add(z.t+'x'+z.l)}return out.slice(0,kind==='sz'?8:6)}
 const chips=(kind,cur)=>{const l=recent(kind).filter(v=>v!==cur);return l.length?'<div class="chips">'+l.map(v=>'<button type="button" data-a="chip" data-c="'+kind+'" data-v="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':''};
 const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note);
+function bDate(s,b){let mn0=0;for(const e of Object.values(b.t||{}))if(e&&e.t&&!e.m&&(!mn0||e.t<mn0))mn0=e.t;if(!mn0)return s.date||today();const d=new Date(mn0);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:old?old.line:'Line 1',created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};S[s.id]=s;cur=s.id;persist();return s}
 const ses=()=>S[cur]||newSession();
 const act=()=>{const s=ses();s.active=Math.min(Math.max(0,s.active|0),s.batches.length-1);return s.batches[s.active]};
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(CUR,cur)}catch(e){}}
 function save(s){s.updated=Date.now();persist();schedule()}
 
-const tick=()=>{const h=hms(Date.now());$('#clock').innerHTML=h.slice(0,5)+'<small>'+h.slice(5)+'</small>'};tick();setInterval(tick,250);
+const tick=()=>{const h=hms(Date.now());$('#clock').innerHTML=h.slice(0,5)+'<small>'+h.slice(5)+'</small>';const bb=$('#bub');if(!bb.hidden)bb.textContent=h};
+{const bb=$('#bub');let pos=null;try{pos=JSON.parse(localStorage.getItem('ct2.bub')||'null')}catch(e){}
+const place=()=>{const w=bb.offsetWidth||110,h=bb.offsetHeight||36;let x=pos?pos.x:innerWidth-w-12,y=pos?pos.y:12;x=Math.max(4,Math.min(innerWidth-w-4,x));y=Math.max(4,Math.min(innerHeight-h-4,y));bb.style.transform='translate('+x+'px,'+y+'px)'};
+try{new IntersectionObserver(es=>{for(const en of es){bb.hidden=en.isIntersecting;if(!bb.hidden){bb.textContent=hms(Date.now());place()}}}).observe($('#clock'))}catch(e){}
+let drag=null;bb.addEventListener('pointerdown',e=>{const r=bb.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};bb.setPointerCapture(e.pointerId)});
+bb.addEventListener('pointermove',e=>{if(!drag)return;pos={x:e.clientX-drag.dx,y:e.clientY-drag.dy};place()});
+const end=()=>{if(!drag)return;drag=null;try{localStorage.setItem('ct2.bub',JSON.stringify(pos))}catch(e){}};bb.addEventListener('pointerup',end);bb.addEventListener('pointercancel',end);addEventListener('resize',()=>{if(!bb.hidden)place()})}tick();setInterval(tick,250);
 function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n));$('#dock').classList.toggle('hide',n!=='catat'||ses().proc==='mb');if(n==='riwayat')renderHist()}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)});
 
@@ -322,7 +331,8 @@ if(k==='pk1'){let mx=0,mk='';for(let j=0;j<i;j++){const v=T(b,q[j]);if(v&&v>mx){
 for(let j=i-1;j>=0;j--){if(q[j]==='pk0')continue;const v=T(b,q[j]);if(v)return t<v?'Lebih awal dari '+ptName(b,q[j])+', cek lagi':''}return''}
 const mn=(b,a,c)=>T(b,a)&&T(b,c)?(T(b,c)-T(b,a))/60000:null;
 function jarak(s,i){const b=s.batches[i],p=s.batches[i-1];if(!p||b.skip||p.sesi!==b.sesi||!T(b,'mom')||!T(p,'mom'))return null;return(T(b,'mom')-T(p,'mom'))/60000}
-const fm=m=>m==null?'–':fmt(m,1)+' mnt ('+dur(m*60)+')';
+const fm=m=>m==null?'–':md(m);
+const md=m=>{let x=Math.round(m*60);const ng=x<0;x=Math.abs(x);const a=Math.floor(x/60),d=x%60;return(ng?'−':'')+(a?a+' mnt'+(d?' ':''):'')+(d||!a?d+' dtk':'')};
 function stamp(b,k){const o=ent(b,k);b.t[k]={t:Date.now(),m:false,n:(o&&o.n)||''};try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}save(ses());render()}
 
 /* render */
@@ -330,13 +340,13 @@ function lists(){const t=new Set();for(const s of Object.values(S))for(const b o
 function renderTabs(){const s=ses();$('#btabs').innerHTML=s.batches.map((b,i)=>'<button data-i="'+i+'" class="'+(i===s.active?'on ':'')+(Object.keys(b.t).length&&!done(b)?'run':'')+'">B'+(i+1)+'</button>').join('')+'<button data-i="new">+ Batch</button>'}
 function ptHTML(b,x,nk){const p=x.p,k=x.key,e=ent(b,k),t=e&&e.t,many=pnN(b)>1;const w=warn(b,k);const zz=x.pn?szArr(b)[x.pn-1]:null;
 const tag=(p.free?'<span class="tag">bebas urutan</span>':'')+(x.pn&&many?'<span class="tag">P/N '+x.pn+(zz&&(zz.t||zz.l)?' ('+esc((zz.t||'?')+'x'+(zz.l||'?'))+')':'')+'</span>':'')+(!x.pn&&many&&p.first?'<span class="tag">P/N pertama</span>':'')+(!x.pn&&many&&p.last?'<span class="tag">P/N terakhir</span>':'');
-return '<div class="pt'+(nk===k?' next':'')+'" data-k="'+k+'"><div class="nm">'+esc(p.n)+tag+'<span class="df">'+esc(p.d)+'</span></div>'+
+return '<div class="pt'+(nk===k?' next':'')+'" data-k="'+k+'"><div class="nm">'+esc(p.n)+tag+'</div>'+
 '<button class="stamp'+(t?' on':'')+(e&&e.m?' man':'')+'" data-a="stamp">'+(t?hms(t):'Pencet')+'</button><button class="more" data-a="more" aria-label="Opsi '+esc(p.n)+'">⋯</button>'+
 (e&&e.n?'<div class="nt">Catatan: '+esc(e.n)+'</div>':'')+(e&&e.m?'<div class="nt">Diisi manual</div>':'')+(w?'<div class="wr">'+esc(w)+'</div>':'')+
 '<div class="ex"><input data-a="man" inputmode="decimal" placeholder="Isi jam manual, 08:39:32" value="'+(t?hms(t):'')+'"><button data-a="mansave">Simpan jam</button>'+
 '<input data-a="note" placeholder="Catatan titik ini" value="'+esc(e?e.n:'')+'">'+(t?'<button class="danger" data-a="clear">Kosongkan jam</button>':'')+'</div></div>'}
 function render(){const s=ses(),b=act(),i=s.active;const a=document.activeElement,keep=a&&a.dataset&&(a.dataset.f||(a.dataset.a==='note'?'note:'+a.closest('.pt').dataset.k:''));
-$('#f-date').value=s.date||today();$('#f-line').value=s.line||'Line 1';$('#f-proc').value=s.proc||'compound';
+document.querySelectorAll('#v-catat .exp').forEach(x=>x.hidden=!fromHist);$('#f-date').value=s.date||today();$('#f-line').value=s.line||'Line 1';$('#f-proc').value=s.proc||'compound';
 if(s.proc==='mb')s.proc='compound';const mb=false;$('#v-catat').classList.toggle('mb',mb);$('#cpwrap').hidden=mb;$('#mbwait').hidden=!mb;$('#w-line').hidden=mb;$('#dock').classList.toggle('hide',mb||!$('#v-catat').classList.contains('on'));if(mb)return;
 renderTabs();
 const nk=nextKey(b);
@@ -349,9 +359,9 @@ if(!open)continue;rows+='<div class="gb">';
 for(const x of ps){if(x.p.opt&&!T(b,x.key)&&!(b.t[x.key]&&b.t[x.key].n)){rows+='<button class="opt" data-a="opt" data-k="'+x.key+'">+ '+esc(x.p.n)+' (opsional)</button>';continue}rows+=ptHTML(b,x,nk)}
 rows+='</div>'}
 const sameRun=(()=>{let n=0;for(let j=i;j>=0;j--){const x=s.batches[j];if(x.tipe!==b.tipe||(j<i&&(x.sesi!==s.batches[j+1].sesi||s.batches[j+1].skip)))break;n++}return n})();
-const sl=mn(b,'sir','load'),f1=m=>m==null?'–':fmt(m,1);
+const sl=mn(b,'sir','load'),f1=m=>m==null?'–':md(m);
 const tiles=[['Kneader',f1(mn(b,'load','conv'))],['Transfer',f1(T(b,'tsel')?mn(b,'conv','tsel'):mn(b,'conv','mom'))],['Karet Nyangkut',f1(mn(b,'tsel','mom'))],['Open Mill',f1(T(b,'rolll')?mn(b,'mom','rolll'):mn(b,'mom','mps'))],useCal(b)?['Callender',f1(mn(b,'mcal','ubc'))]:['Sleeting',f1(mn(b,'mps','ubo'))],
-['Batch Off sampai Packing',f1(mn(b,'udc','pk1'))],['Jarak antar Batch',f1(jarak(s,i))],['Sirine ke Loading',sl==null?'–':(sl>0?'+':'')+fmt(sl,1)],['Batch berurutan',sameRun+'/8']];
+['Batch Off sampai Packing',f1(mn(b,'udc','pk1'))],['Jarak antar Batch',f1(jarak(s,i))],['Sirine ke Loading',sl==null?'–':(sl>0?'+':'')+md(sl)],['Batch berurutan',sameRun+'/8']];
 const mo=MO.has(b.id)||!b.tipe;
 const flags=(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
 const meta=mo?'<div class="bmeta"><div class="grid">'+
@@ -367,7 +377,7 @@ const meta=mo?'<div class="bmeta"><div class="grid">'+
 :'<div class="bmeta mini"><div><b>'+esc(b.tipe)+'</b> <span class="muted">'+esc(b.kg)+' kg, '+esc(b.pn)+' P/N'+(szText(b)?' ('+esc(szText(b))+')':'')+', '+esc(b.sesi)+esc(flags)+'</span></div><button data-a="meta">Ubah</button></div>';
 $('#bpage').innerHTML=meta+
 '<div class="tsum"><div class="tiles">'+tiles.map(([l,v])=>'<div class="tile"><span>'+l+'</span><b class="num">'+v+'</b></div>').join('')+'</div>'+
-'<p class="leg">Semua dalam menit. Sirine ke Loading positif berarti kneader nunggu, negatif berarti kneader mulai duluan.</p></div>'+
+'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p></div>'+
 rows+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
 dock();lists()}
@@ -387,7 +397,7 @@ if(a==='opt')return stamp(b,k);
 if(a==='stamp'){if(!T(b,k)||x.classList.contains('arm'))return stamp(b,k);x.classList.add('arm');x.textContent='Pencet lagi = ganti';setTimeout(()=>{if(x.isConnected){x.classList.remove('arm');x.textContent=hms(T(b,k))}},2500);return}
 if(a==='more'){row.classList.toggle('open');return}
 if(a==='mansave'){const v=parseT(row.querySelector('[data-a="man"]').value);if(v==null){msg('Format jam belum terbaca, contoh 08:39:32');return}
-const[y,m,d]=(s.date||today()).split('-').map(Number);const o=ent(b,k);b.t[k]={t:new Date(y,m-1,d,Math.floor(v/3600),Math.floor(v%3600/60),v%60).getTime(),m:true,n:(o&&o.n)||''};msg(ptName(b,k)+' diisi manual')}
+const[y,m,d]=bDate(s,b).split('-').map(Number);const o=ent(b,k);b.t[k]={t:new Date(y,m-1,d,Math.floor(v/3600),Math.floor(v%3600/60),v%60).getTime(),m:true,n:(o&&o.n)||''};msg(ptName(b,k)+' diisi manual')}
 if(a==='clear'){const o=ent(b,k);if(!b.t[k]&&o)delete b.t[k.split('#')[0]];if(o&&o.n)b.t[k]={t:null,m:false,n:o.n};else delete b.t[k]}
 if(a==='delb'){if(!x.classList.contains('arm')){x.classList.add('arm');x.textContent='Yakin? Pencet lagi';setTimeout(()=>{if(x.isConnected){x.classList.remove('arm');x.textContent='Hapus batch ini'}},3000);return}
 s.batches.splice(s.active,1);if(!s.batches.length)s.batches.push(newBatch());s.active=Math.max(0,s.active-1)}
@@ -404,14 +414,14 @@ let tt=null;function toast(t){const n=$('#toast');n.textContent=t;n.classList.ad
 $('#b-next').addEventListener('click',()=>{const b=act(),k=nextKey(b);if(k)stamp(b,k);const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})});
 $('#b-tip').addEventListener('click',()=>stamp(act(),'tip'));
 $('#b-sir').addEventListener('click',()=>{const s=ses();let i=sirTarget();if(i==null){s.batches.push(newBatch(s.batches[s.batches.length-1]));i=s.batches.length-1}stamp(s.batches[i],'sir');msg('Sirine dicatat di Batch '+(i+1)+'. Kalau salah batch, kosongkan lewat tombol ⋯')});
-$('#b-new').addEventListener('click',()=>{newSession();render();msg('Pengamatan baru dibuat. Pengamatan lama ada di Riwayat.')});
+$('#b-new').addEventListener('click',()=>{fromHist=false;newSession();render();msg('Pengamatan baru dibuat. Pengamatan lama ada di Riwayat.')});
 
 /* ekspor, urutan kolom A sampai Y sheet Input Data */
 const HEAD=['No','Tanggal','Sesi','Line','Tipe','kg/batch','Jumlah P/N','Ukuran',...P.map(p=>p.n),'Catatan'];
 function table(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push(Array(HEAD.length).fill(''));out.push(row(s,b,i))});return out}
 function row(s,b,i){{const notes=[];if(b.skip&&i>0)notes.push('Ada batch terlewat sebelum ini');if(s.line==='Line 3'&&b.cal===false)notes.push('Tanpa callender (non injection)');if(b.note)notes.push(b.note);
 for(const x of pts(b)){const e=ent(b,x.key),nm=ptName(b,x.key);if(!e)continue;if(e.m&&e.t)notes.push(nm+' diisi manual');if(e.n)notes.push(nm+(e.t?', '+hms(e.t):'')+': '+e.n)}
-return[i+1,s.date||'',b.sesi,s.line,b.tipe,b.kg,b.pn,szText(b),...P.map(p=>T(b,p.k)?hms(T(b,p.k)):''),notes.join('; ')]}}
+return[i+1,bDate(s,b),b.sesi,s.line,b.tipe,b.kg,b.pn,szText(b),...P.map(p=>T(b,p.k)?hms(T(b,p.k)):''),notes.join('; ')]}}
 const tsv=rows=>rows.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('Gagal menyalin di perangkat ini.')}}
 $('#b-copy').addEventListener('click',()=>copy(tsv(table(ses())),'Tersalin. Tempel di sel A5 sheet Input Data.'));
@@ -428,7 +438,7 @@ return '<div class="card" data-s="'+s.id+'"><h2>'+esc(s.date||'')+', '+(s.proc==
 '<div class="acts" style="margin:0"><button class="pri" data-h="open">Buka</button><button class="danger" data-h="del">Hapus</button></div></div>'}).join(''):'<p class="muted">Belum ada pengamatan.</p>';
 }
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;const id=b.closest('[data-s]').dataset.s;
-if(b.dataset.h==='open'){cur=id;persist();render();tab('catat');return}
+if(b.dataset.h==='open'){cur=id;fromHist=true;persist();render();tab('catat');return}
 if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Yakin? Pencet lagi';return}
 if(S[id]&&S[id].synced){dels.push(id);try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}delete S[id];if(cur===id)cur=null;persist();schedule();if(!cur)ses();render();renderHist()});
 
@@ -467,7 +477,7 @@ function setStatus(){const n=Object.values(S).filter(dirty).length+dels.length;l
 if(!cfg.url)t='Tersimpan di HP';else if(!navigator.onLine)t=n?'Offline, '+n+' menunggu':'Offline, aman di HP';else if(busy)t='Mengirim ke Sheets…';else if(lastErr&&n)t='Gagal kirim, coba lagi';else if(n)t=n+' belum terkirim';else t=lastOk?'Terkirim '+hms(lastOk).slice(0,5):'Tersambung ke Sheets';
 $('#sync').textContent=t}
 function schedule(ms=4000){setStatus();clearTimeout(timer);if(cfg.url)timer=setTimeout(syncAll,ms)}
-function sizeRows(s){const out=[];s.batches.forEach((b,i)=>{const[S0,E0]=perSet(b),pr=useCal(b)?'Callender':'Sleeting';szArr(b).forEach((z,k)=>{const a=T(b,S0+'#'+(k+1)),c=T(b,E0+'#'+(k+1));if(z.t||z.l||a||c)out.push({key:s.id+':'+b.id+':pn'+(k+1),batchKey:s.id+':'+b.id,values:[s.date||'',s.line,b.tipe,i+1,k+1,z.t,z.l,pr,a?hms(a):'',c?hms(c):'']})})});return out}
+function sizeRows(s){const out=[];s.batches.forEach((b,i)=>{const[S0,E0]=perSet(b),pr=useCal(b)?'Callender':'Sleeting';szArr(b).forEach((z,k)=>{const a=T(b,S0+'#'+(k+1)),c=T(b,E0+'#'+(k+1));if(z.t||z.l||a||c)out.push({key:s.id+':'+b.id+':pn'+(k+1),batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,k+1,z.t,z.l,pr,a?hms(a):'',c?hms(c):'']})})});return out}
 function sheetRows(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push({key:s.id+':gap:'+b.id,values:Array(HEAD.length).fill('')});out.push({key:s.id+':'+b.id,values:row(s,b,i)})});return out}
 async function call(body){const r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:cfg.secret},body))});const j=await r.json();if(!j.ok)throw new Error(j.error||'Gagal');return j}
 async function syncAll(){if(busy||!cfg.url||!navigator.onLine){setStatus();return}busy=true;lastErr='';setStatus();
