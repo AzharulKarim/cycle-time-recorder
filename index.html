@@ -258,6 +258,7 @@ const P=[
  {k:'stk',n:'Start Timer Kneader',d:'Ram kneader turun dan timer mulai'},
  {k:'kel',n:'Mulai Keluarkan Karet',d:'Karet mulai dikeluarkan dari kneader'},
  {k:'conv',n:'Conveyor / Orang Mulai Jalan',d:'Karet selesai keluar, conveyor atau orang mulai jalan'},
+ {k:'tsel',n:'Transfer Selesai',d:'Bucket atau karet sudah di posisi maksimal, siap masuk open mill'},
  {k:'mom',n:'Masuk Open Mill',d:'Karet masuk nip open mill. Wajib dicatat'},
  {k:'tip',n:'Tipisin',d:'Mulai proses tipis, hanya tipe tertentu',opt:1},
  {k:'som',n:'Start Timer Open Mill',d:'Timer open mill mulai'},
@@ -274,7 +275,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.3.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.4.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -339,7 +340,7 @@ $('#f-date').value=s.date||today();$('#f-line').value=s.line||'Line 1';$('#f-pro
 if(s.proc==='mb')s.proc='compound';const mb=false;$('#v-catat').classList.toggle('mb',mb);$('#cpwrap').hidden=mb;$('#mbwait').hidden=!mb;$('#w-line').hidden=mb;$('#dock').classList.toggle('hide',mb||!$('#v-catat').classList.contains('on'));if(mb)return;
 renderTabs();
 const nk=nextKey(b);
-const G=[{id:'kn',n:'Kneader',k:['sir','load','stk','kel','conv']},{id:'om',n:'Open Mill',k:['mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender sampai Packing':'Sleeting sampai Packing',k:['mcal','mps','udc','ubo','ubc','pk0','pk1']}];
+const G=[{id:'kn',n:'Kneader dan Transfer',k:['sir','load','stk','kel','conv','tsel']},{id:'om',n:'Open Mill',k:['mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender sampai Packing':'Sleeting sampai Packing',k:['mcal','mps','udc','ubo','ubc','pk0','pk1']}];
 let rows='';
 const all=pts(b);for(const g of G){const ps=all.filter(x=>g.k.includes(x.p.k));const need=ps.filter(x=>!x.p.free&&!x.p.opt);const got=need.filter(x=>T(b,x.key)).length;
 const key=b.id+':'+g.id,open=key in UO?UO[key]:ps.some(x=>x.key===nk);
@@ -349,7 +350,7 @@ for(const x of ps){if(x.p.opt&&!T(b,x.key)&&!(b.t[x.key]&&b.t[x.key].n)){rows+='
 rows+='</div>'}
 const sameRun=(()=>{let n=0;for(let j=i;j>=0;j--){const x=s.batches[j];if(x.tipe!==b.tipe||(j<i&&(x.sesi!==s.batches[j+1].sesi||s.batches[j+1].skip)))break;n++}return n})();
 const sl=mn(b,'sir','load'),f1=m=>m==null?'–':fmt(m,1);
-const tiles=[['Kneader',f1(mn(b,'load','conv'))],['Transfer',f1(mn(b,'conv','mom'))],['Open Mill',f1(T(b,'rolll')?mn(b,'mom','rolll'):mn(b,'mom','mps'))],useCal(b)?['Callender',f1(mn(b,'mcal','ubc'))]:['Sleeting',f1(mn(b,'mps','ubo'))],
+const tiles=[['Kneader',f1(mn(b,'load','conv'))],['Transfer',f1(T(b,'tsel')?mn(b,'conv','tsel'):mn(b,'conv','mom'))],['Karet Nyangkut',f1(mn(b,'tsel','mom'))],['Open Mill',f1(T(b,'rolll')?mn(b,'mom','rolll'):mn(b,'mom','mps'))],useCal(b)?['Callender',f1(mn(b,'mcal','ubc'))]:['Sleeting',f1(mn(b,'mps','ubo'))],
 ['Batch Off sampai Packing',f1(mn(b,'udc','pk1'))],['Jarak antar Batch',f1(jarak(s,i))],['Sirine ke Loading',sl==null?'–':(sl>0?'+':'')+fmt(sl,1)],['Batch berurutan',sameRun+'/8']];
 const mo=MO.has(b.id)||!b.tipe;
 const flags=(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
