@@ -194,3 +194,24 @@ test('ringkasan hanya menampilkan durasi yang sudah terisi', async () => {
   for (let i = 0; i < 4; i++) await page.click('#b-next');
   assert.ok((await labels()).includes('Kneader'), 'Kneader muncul setelah Loading sampai Conveyor dicatat');
 });
+
+test('notifikasi urungkan muncul di atas tombol bawah, bukan menutupi jam', async () => {
+  await observation('Line 1', 'A');
+  await page.click('#b-next');
+  const t = await page.locator('#toast').boundingBox();
+  const d = await page.locator('#dock').boundingBox();
+  assert.ok(t.y + t.height <= d.y, 'notifikasi berada di atas dock');
+  assert.ok(t.y > 740 / 2, 'notifikasi di separuh bawah layar');
+});
+
+test('urungkan sirine yang membuat batch baru ikut menghapus batch itu', async () => {
+  await observation('Line 1', 'A');
+  await page.click('#b-sir');
+  await wait(5200);
+  const count = () => page.locator('#btabs [data-i]:not([data-i=new])').count();
+  assert.equal(await count(), 1);
+  await page.click('#b-sir');
+  assert.equal(await count(), 2, 'sirine kedua membuat B2');
+  await page.click('#b-undo');
+  assert.equal(await count(), 1, 'B2 kosong ikut hilang');
+});
