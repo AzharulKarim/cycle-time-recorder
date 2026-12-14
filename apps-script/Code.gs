@@ -84,9 +84,14 @@ function serialTanggal(x) {
   const p = String(x).split('-').map(Number);
   return Date.UTC(p[0], p[1] - 1, p[2]) / 86400000 + 25569;
 }
+// Teks yang diawali = + - @ diberi tanda petik di depan supaya Sheets membacanya sebagai teks, bukan rumus
+function teks(x) {
+  const t = String(x);
+  return /^[=+\-@]/.test(t) ? "'" + t : t;
+}
 function angka(x) {
   const n = Number(String(x).replace(',', '.'));
-  return isNaN(n) ? x : n;
+  return isNaN(n) ? teks(x) : n;
 }
 
 // Input Data: 0 No, 1 Tanggal, 2 Sesi, 3 Line, 4 Tipe, 5 kg/batch, 6 Jumlah P/N, 7 Ukuran,
@@ -97,7 +102,7 @@ function ubahBatch(v) {
     if (j === 1) return serialTanggal(x);
     if (j === 0 || j === 5 || j === 6 || j === 28) return angka(x);
     if (j >= 8 && j <= 26) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
-    return x;
+    return typeof x === 'string' ? teks(x) : x;
   });
 }
 
@@ -108,7 +113,7 @@ function ubahUkuran(v) {
     if (j === 0) return serialTanggal(x);
     if (j >= 3 && j <= 6) return angka(x);
     if (j === 8 || j === 9) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
-    return x;
+    return typeof x === 'string' ? teks(x) : x;
   });
 }
 
@@ -119,7 +124,7 @@ function ubahPisau(v) {
     if (j === 0) return serialTanggal(x);
     if (j === 3 || j === 4) return angka(x);
     if (j === 6 || j === 7) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
-    return String(x);
+    return teks(x);
   });
 }
 

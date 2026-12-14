@@ -284,7 +284,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.7.1';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.7.2';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -297,7 +297,7 @@ const szText=b=>szArr(b).filter(z=>z.t||z.l).map(z=>(z.t||'?')+'x'+(z.l||'?')).j
 function recent(kind){const out=[];const add=v=>{v=String(v||'').trim();if(v&&!out.includes(v))out.push(v)};
 for(const s of Object.values(S).sort((a,b)=>b.updated-a.updated))for(const b of [...s.batches].reverse()){if(kind==='tipe')add(b.tipe);else if(kind==='kg')add(b.kg);else for(const z of (b.sz||[]))if(z.t&&z.l)add(z.t+'x'+z.l)}return out.slice(0,kind==='sz'?8:6)}
 const chips=(kind,cur)=>{const l=recent(kind).filter(v=>v!==cur);return l.length?'<div class="chips">'+l.map(v=>'<button type="button" data-a="chip" data-c="'+kind+'" data-v="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':''};
-const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note);
+const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note&&!(b.sp||[]).length);
 function bDate(s,b){let mn0=0;for(const e of Object.values(b.t||{}))if(e&&e.t&&!e.m&&(!mn0||e.t<mn0))mn0=e.t;if(!mn0)return s.date||today();const d=new Date(mn0);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 const hasStamp=s=>s.batches.some(b=>Object.values(b.t||{}).some(e=>e&&e.t)||(b.sp||[]).length);
 const metaOpen=b=>MO.has(b.id)||!b.tipe;
@@ -511,7 +511,8 @@ save(ses());hide()})}
 render();
 
 /* sinkron ke Google Sheets lewat Apps Script */
-const dirty=s=>!isEmpty(s)&&(!s.synced||s.synced<s.updated);
+/* pengamatan yang pernah masuk Sheet lalu dikosongkan tetap dikirim, supaya baris lamanya dihapus */
+const dirty=s=>(!isEmpty(s)||s.sent||s.synced)&&(!s.synced||s.synced<s.updated);
 let busy=false,timer=null,lastOk=0,lastErr='';
 function setStatus(){const n=Object.values(S).filter(dirty).length+dels.length;let t;
 if(!cfg.url)t='Tersimpan di HP';else if(!navigator.onLine)t=n?'Offline, '+n+' menunggu':'Offline, aman di HP';else if(busy)t='Mengirim ke Sheets…';else if(lastErr&&n)t='Gagal kirim, coba lagi';else if(n)t=n+' belum terkirim';else t=lastOk?'Terkirim '+hms(lastOk).slice(0,5):'Tersambung ke Sheets';
@@ -524,7 +525,7 @@ function sheetRows(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.
 async function call(body){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:cfg.secret},body)),signal:ac.signal})}catch(e){throw new Error(e&&e.name==='AbortError'?'Waktu habis (lebih dari 20 detik), dicoba lagi nanti':(e.message||'Gagal'))}finally{clearTimeout(to)}const j=await r.json();if(!j.ok)throw new Error(j.error||'Gagal');return j}
 async function syncAll(){if(busy||!cfg.url||!navigator.onLine){setStatus();return}busy=true;lastErr='';setStatus();
 try{while(dels.length){await call({action:'delete',sid:dels[0]});dels.shift();try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}
-for(const s of Object.values(S).filter(dirty).sort((a,b)=>a.created-b.created)){const v=s.updated;await call({action:'upsert',sid:s.id,rows:sheetRows(s),sizes:sizeRows(s),knives:knifeRows(s)});s.synced=v;s.sent=true;persist()}lastOk=Date.now()}
+for(const s of Object.values(S).filter(dirty).sort((a,b)=>a.created-b.created)){const v=s.updated;if(isEmpty(s)){await call({action:'delete',sid:s.id});s.synced=v;s.sent=false}else{await call({action:'upsert',sid:s.id,rows:sheetRows(s),sizes:sizeRows(s),knives:knifeRows(s)});s.synced=v;s.sent=true}persist()}lastOk=Date.now()}
 catch(e){lastErr=String(e.message||e)}finally{busy=false;setStatus();if(lastErr)$('#cfg-msg').textContent='Terakhir gagal: '+lastErr}}
 addEventListener('online',()=>schedule(500));addEventListener('offline',setStatus);setInterval(()=>{if(Object.values(S).some(dirty)||dels.length)syncAll()},60000);
 $('#sync').addEventListener('click',()=>{if(!cfg.url)tab('atur');else syncAll()});
