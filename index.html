@@ -27,7 +27,7 @@
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Inter,system-ui,sans-serif;overflow-x:clip;padding-bottom:130px}
 .num{font-family:"Space Grotesk",Inter,sans-serif;font-variant-numeric:tabular-nums;white-space:nowrap}
 button,input,select,textarea{font:inherit;font-size:16px;color:inherit}
-button{cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 14px;background:var(--zone);font-weight:600}
+button{font-family:inherit;cursor:pointer;border:0;border-radius:10px;min-height:44px;padding:0 14px;background:var(--zone);font-weight:600}
 input,select,textarea{width:100%;min-height:44px;border:1px solid var(--line);border-radius:10px;padding:8px 10px;background:var(--bg)}
 :focus-visible{outline:3px solid var(--co);outline-offset:2px}
 .wrap{max-width:860px;margin:0 auto;padding:0 max(4vw,12px)}
@@ -60,8 +60,7 @@ button:disabled{opacity:.45}
   </div>
   <div class="wrap"><nav class="tabs" role="tablist">
     <button data-tab="catat" aria-selected="true">Catat</button>
-    <button data-tab="kalk" aria-selected="false">Kalkulator jam</button>
-    <button data-tab="konv" aria-selected="false">Konversi</button>
+    <button data-tab="alat" aria-selected="false">Alat</button>
     <button data-tab="riwayat" aria-selected="false">Riwayat</button>
     <button data-tab="atur" aria-selected="false">Pengaturan</button>
   </nav></div>
@@ -73,14 +72,14 @@ button:disabled{opacity:.45}
 label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 .chk{display:flex;align-items:center;gap:8px;font-size:15px;color:var(--ink)}.chk input{width:22px;min-height:22px}
 .btabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:10px 0;margin-top:14px;border-bottom:1px solid var(--line)}
-.btabs button{flex:none;font-family:"Space Grotesk";font-size:17px}
+.btabs button{flex:none;font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-size:17px}
 .btabs button.on{background:var(--co);color:var(--coInk)}
 .btabs .run::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#f5b700;margin-left:6px;vertical-align:middle}
 .bmeta{margin-top:12px;padding:12px;background:var(--zone);border-radius:14px}
 .pt{display:grid;grid-template-columns:minmax(0,1fr) 104px 40px;gap:4px 8px;align-items:center;padding:10px 0;border-bottom:1px solid var(--line)}
 .pt.next{background:var(--hi);margin:0 -8px;padding:10px 8px;border-radius:10px}
 .pt .nm{font-weight:600;line-height:1.25}.pt .df{display:block;font-weight:400;font-size:13px;color:var(--mut)}
-.pt .tag{font-size:12px;font-weight:600;color:var(--co);margin-left:4px}
+.pt .tag{font-size:14px;font-weight:600;color:var(--co);margin-left:4px}
 .stamp{font:700 16px "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums;background:var(--co);color:var(--coInk);min-height:44px;padding:0 6px}
 .stamp.on{background:var(--zone);color:var(--ink);border:1px solid var(--line)}
 .stamp.man{border:2px dashed var(--co)}
@@ -91,14 +90,14 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 .pt .nt{grid-column:1/-1;font-size:14px;color:var(--mut)}
 .pt .wr{grid-column:1/-1;font-size:13px;color:var(--warn);font-weight:600}
 .sp{display:flex;flex-wrap:wrap;align-items:center;gap:6px;padding:8px 10px;margin:8px 0;border:2px dashed var(--line);border-radius:10px}.sp .nm{flex:1 1 100%;font-weight:600;font-size:14px}
-.sp button{min-height:40px;padding:0 12px;font-size:15px}.sp .spc{background:var(--bg);border:1px solid var(--line);font-family:'Space Grotesk'}.sp .spr{background:var(--warn);color:#fff;font-family:'Space Grotesk'}.sp .sps{background:var(--co);color:var(--coInk)}
+.sp button{min-height:40px;padding:0 12px;font-size:15px}.sp .spc{background:var(--bg);border:1px solid var(--line);font-family:'Space Grotesk',Inter,system-ui,sans-serif}.sp .spr{background:var(--warn);color:#fff;font-family:'Space Grotesk',Inter,system-ui,sans-serif}.sp .sps{background:var(--co);color:var(--coInk)}
 .opt{width:100%;margin:8px 0;border:2px dashed var(--line);background:transparent;color:var(--mut)}
 .gh{width:100%;display:flex;justify-content:space-between;align-items:center;margin-top:10px;font-size:16px;text-align:left}
 .gh.full .num{color:var(--co)}.gb{padding:0 2px}
 .tsum{margin-top:8px}.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .tile{background:var(--zone);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;gap:2px}
-.tile span{font-size:12px;color:var(--mut);line-height:1.2}.tile b{font-size:17px}
-.leg{font-size:12px;color:var(--mut);margin:4px 0 0}
+.tile span{font-size:14px;color:var(--mut);line-height:1.2}.tile b{font-size:17px}
+.leg{font-size:14px;color:var(--mut);margin:4px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{min-height:36px;padding:0 12px;font-size:14px;font-weight:500;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:999px}
 .szs{margin-top:10px;display:grid;gap:6px}.szs .lab{font-size:13px;color:var(--mut);font-weight:500}.szr{display:grid;grid-template-columns:52px minmax(0,1fr) 14px minmax(0,1fr);gap:6px;align-items:center;font-size:14px;color:var(--mut)}
 .bmeta label.wide{grid-column:1/-1}
@@ -106,7 +105,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 .sum{margin-top:16px;border:1px solid var(--line);border-radius:14px;padding:12px}
 .sum h3{margin:0 0 6px;font:700 18px "Space Grotesk",sans-serif}
 .kv{display:grid;grid-template-columns:1fr auto;gap:2px 12px;font-size:15px}
-.kv span:nth-child(even){text-align:right;font-family:"Space Grotesk";font-weight:600;white-space:nowrap}
+.kv span:nth-child(even){text-align:right;font-family:"Space Grotesk",Inter,system-ui,sans-serif;font-weight:600;white-space:nowrap}
 .acts{display:flex;flex-wrap:wrap;gap:8px;margin:16px 0}
 .msg{font-size:14px;color:var(--mut);min-height:1.4em}
 #v-catat.mb .exp,#v-catat.mb #msg{display:none}
@@ -122,7 +121,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
     <label>Proses<select id="f-proc"><option value="compound">Compound</option><option value="mb">Masterbatch</option></select></label>
     <label>Tanggal<input id="f-date" type="date"></label>
     <label id="w-line">Line<select id="f-line"><option value="">Pilih line</option><option>Line 1</option><option>Line 2</option><option>Line 3</option></select></label>
-  </div><button class="pri" id="b-setup" style="margin-top:10px;width:100%">Simpan</button></div>
+  </div><button class="pri" id="b-setup" style="margin-top:10px;width:100%">Mulai pengamatan</button></div>
   <div id="setsum" class="bmeta mini" hidden></div>
   <div class="sum" id="mbwait" hidden><h3>Masterbatch belum bisa dipakai</h3><p class="muted" style="margin:0">Urutan titik pengamatan masterbatch belum diisi. Begitu urutannya ada, pencatatannya sama seperti compound: tab per batch, tombol per titik, dan salin ke Excel.</p></div>
   <div id="cpwrap"><nav class="btabs" id="btabs" aria-label="Pilih batch"></nav>
@@ -220,8 +219,8 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 
 <style>
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
-.dock .wrap{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"nx nx nx" "sir tip go";gap:6px 8px;align-items:stretch}
-.dock .nx{grid-area:nx}.dock .go{justify-self:end;width:100%;max-width:340px}.dock #b-sir{grid-area:sir}.dock #b-tip{grid-area:tip}.dock .go{grid-area:go}
+.dock .wrap{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"nx nx nx" "sir tip go";gap:6px 16px;align-items:stretch}
+.dock .nx{grid-area:nx}.dock .go{justify-self:end;width:100%;max-width:340px}.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink)}.dock #b-tip{grid-area:tip}.dock .go{grid-area:go}
 .dock #b-tip[hidden]{display:none}
 .dock .nx{font-size:14px;color:var(--mut);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock .nx b{color:var(--ink);font-size:15px}
@@ -233,7 +232,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 #bub{position:fixed;z-index:15;left:0;top:0;background:var(--co);color:var(--coInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
 #sug{position:absolute;z-index:25;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);overflow:hidden}#sug button{display:block;width:100%;text-align:left;border-radius:0;background:transparent;min-height:44px;font-weight:500;border-top:1px solid var(--line)}#sug button:first-child{border-top:0}
 #saveerr{position:fixed;left:0;right:0;top:0;z-index:40;background:#b42318;color:#fff;font-weight:600;font-size:14px;line-height:1.35;padding:calc(10px + env(safe-area-inset-top)) 14px 10px}
-#toast.on{transform:translate(-50%,0);opacity:1}#toast{opacity:0;pointer-events:none}
+#toast.on{transform:translate(-50%,0);opacity:1}#toast{opacity:0;pointer-events:none}#toast.on.act{pointer-events:auto;display:flex;align-items:center;gap:12px}#toast #b-undo{min-height:40px;background:var(--co);color:var(--coInk);padding:0 14px;flex:none}
 </style>
 <div class="dock" id="dock"><div class="wrap">
   <button class="side" id="b-sir">Sirine</button>
@@ -284,7 +283,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.7.3';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.8.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -321,7 +320,7 @@ try{new IntersectionObserver(es=>{for(const en of es){bb.hidden=en.isIntersectin
 let drag=null;bb.addEventListener('pointerdown',e=>{const r=bb.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};bb.setPointerCapture(e.pointerId)});
 bb.addEventListener('pointermove',e=>{if(!drag)return;pos={x:e.clientX-drag.dx,y:e.clientY-drag.dy};place()});
 const end=()=>{if(!drag)return;drag=null;try{localStorage.setItem('ct2.bub',JSON.stringify(pos))}catch(e){}};bb.addEventListener('pointerup',end);bb.addEventListener('pointercancel',end);addEventListener('resize',()=>{if(!bb.hidden)place()})}tick();setInterval(tick,250);
-function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n));dockVis();if(n==='riwayat')renderHist()}
+function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n||(n==='alat'&&(v.id==='v-kalk'||v.id==='v-konv'))));dockVis();if(n==='riwayat')renderHist()}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)});
 
 /* logika titik */
@@ -349,7 +348,8 @@ const mn=(b,a,c)=>T(b,a)&&T(b,c)?(T(b,c)-T(b,a))/60000:null;
 function jarak(s,i){const b=s.batches[i],p=s.batches[i-1];if(!p||b.skip||p.sesi!==b.sesi||!T(b,'mom')||!T(p,'mom'))return null;return(T(b,'mom')-T(p,'mom'))/60000}
 const fm=m=>m==null?'–':md(m);
 const md=m=>{let x=Math.round(m*60);const ng=x<0;x=Math.abs(x);const a=Math.floor(x/60),d=x%60;return(ng?'−':'')+(a?a+' mnt'+(d?' ':''):'')+(d||!a?d+' dtk':'')};
-function stamp(b,k){const o=ent(b,k);b.t[k]={t:Date.now(),m:false,n:(o&&o.n)||''};try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}save(ses());render()}
+function stamp(b,k){const o=ent(b,k),had=Object.prototype.hasOwnProperty.call(b.t,k),prev=had?JSON.parse(JSON.stringify(b.t[k])):null;b.t[k]={t:Date.now(),m:false,n:(o&&o.n)||''};try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}save(ses());render();
+undoToast(ptName(b,k)+' '+hms(b.t[k].t)+' tercatat',()=>{if(had)b.t[k]=prev;else delete b.t[k];save(ses());render()})}
 
 /* render */
 function lists(){const t=new Set();for(const s of Object.values(S))for(const b of s.batches)if(b.tipe)t.add(b.tipe);$('#dl-tipe').innerHTML=[...t].map(v=>'<option value="'+esc(v)+'">').join('')}
@@ -395,8 +395,8 @@ const meta=mo?'<div class="bmeta"><div class="grid">'+
 '<button class="pri" data-a="meta" style="margin-top:10px;width:100%">Selesai</button>'+'</div>'
 :'<div class="bmeta mini"><div><b>'+esc(b.tipe)+'</b> <span class="muted">'+esc(b.kg)+' kg, '+esc(b.pn)+' P/N'+(szText(b)?' ('+esc(szText(b))+')':'')+', '+esc(b.sesi)+esc(flags)+'</span></div><button data-a="meta">Ubah</button></div>';
 $('#bpage').innerHTML=meta+(mo?'':
-'<div class="tsum"><div class="tiles">'+tiles.map(([l,v])=>'<div class="tile"><span>'+l+'</span><b class="num">'+v+'</b></div>').join('')+'</div>'+
-'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p></div>'+
+'<div class="tsum"><div class="tiles">'+tiles.filter(([l,v])=>v!=='–'&&v!=='tanpa').map(([l,v])=>'<div class="tile"><span>'+l+'</span><b class="num">'+v+'</b></div>').join('')+'</div>'+
+(sl==null?'':'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p>')+'</div>'+
 rows)+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
 dock();lists()}
@@ -434,7 +434,9 @@ $('#f-line').addEventListener('change',e=>{const s=ses();s.line=e.target.value;s
 $('#b-setup').addEventListener('click',()=>{const s=ses();s.line=$('#f-line').value;s.date=$('#f-date').value||today();if(!s.line){toast('Pilih line dulu');return}s.setup=true;save(s);render()});
 $('#setsum').addEventListener('click',e=>{if(e.target.id!=='b-ubah')return;const s=ses();if(hasStamp(s))return;s.setup=false;save(s);render()});
 $('#f-proc').addEventListener('change',e=>{if(e.target.value==='mb'){e.target.value='compound';toast('Masterbatch: tunggu update selanjutnya, as soon as possible');return}const s=ses();s.proc='compound';save(s);render()});
-let tt=null;function toast(t){const n=$('#toast');n.textContent=t;n.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>n.classList.remove('on'),3000)}
+let tt=null,undoFn=null;function toast(t){const n=$('#toast');undoFn=null;n.textContent=t;n.classList.remove('act');n.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>n.classList.remove('on'),3000)}
+function undoToast(t,fn){const n=$('#toast');undoFn=fn;n.innerHTML='<span>'+esc(t)+'</span><button id="b-undo" type="button">Urungkan</button>';n.classList.add('on','act');clearTimeout(tt);tt=setTimeout(()=>{n.classList.remove('on','act');undoFn=null},5000)}
+$('#toast').addEventListener('click',e=>{if(e.target.id!=='b-undo'||!undoFn)return;const f=undoFn;undoFn=null;f();const n=$('#toast');n.classList.remove('on','act');clearTimeout(tt)});
 $('#b-next').addEventListener('click',()=>{const b=act(),k=nextKey(b);if(k)stamp(b,k);const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})});
 $('#b-tip').addEventListener('click',()=>stamp(act(),'tip'));
 $('#b-sir').addEventListener('click',()=>{const s=ses();let i=sirTarget();if(i==null){s.batches.push(newBatch(s.batches[s.batches.length-1]));i=s.batches.length-1}stamp(s.batches[i],'sir');msg('Sirine dicatat di Batch '+(i+1)+'. Kalau salah batch, kosongkan lewat tombol ⋯')});

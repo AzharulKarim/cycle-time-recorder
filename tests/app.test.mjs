@@ -177,3 +177,20 @@ test('setting pisau dicatat per kejadian', async () => {
   assert.equal(k.values[4], 2, 'untuk P/N 2');
   assert.equal(k.values[5], '3x500', 'ukuran ikut P/N 2');
 });
+
+test('urungkan pencetan terakhir dari notifikasi', async () => {
+  await observation('Line 1', 'A');
+  await page.click('#b-next');
+  assert.match(await page.innerText('#toast'), /Loading .* tercatat/);
+  await page.click('#b-undo');
+  assert.equal(await page.innerText('#nx').then(t => t.split(', ')[1]), 'Loading', 'Loading kosong lagi');
+  assert.equal(await page.locator('.pt[data-k="load"] .stamp').innerText(), 'Pencet');
+});
+
+test('ringkasan hanya menampilkan durasi yang sudah terisi', async () => {
+  await observation('Line 1', 'A');
+  const labels = async () => page.locator('.tile span').allInnerTexts();
+  assert.deepEqual(await labels(), ['Batch berurutan']);
+  for (let i = 0; i < 4; i++) await page.click('#b-next');
+  assert.ok((await labels()).includes('Kneader'), 'Kneader muncul setelah Loading sampai Conveyor dicatat');
+});
