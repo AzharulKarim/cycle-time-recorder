@@ -118,11 +118,12 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 </style>
 <main class="wrap">
 <section class="view on" id="v-catat">
-  <div class="grid">
+  <div id="setup"><div class="grid">
     <label>Proses<select id="f-proc"><option value="compound">Compound</option><option value="mb">Masterbatch</option></select></label>
     <label>Tanggal<input id="f-date" type="date"></label>
-    <label id="w-line">Line<select id="f-line"><option>Line 1</option><option>Line 2</option><option>Line 3</option></select></label>
-  </div>
+    <label id="w-line">Line<select id="f-line"><option value="">Pilih line</option><option>Line 1</option><option>Line 2</option><option>Line 3</option></select></label>
+  </div><button class="pri" id="b-setup" style="margin-top:10px;width:100%">Simpan</button></div>
+  <div id="setsum" class="bmeta mini" hidden></div>
   <div class="sum" id="mbwait" hidden><h3>Masterbatch belum bisa dipakai</h3><p class="muted" style="margin:0">Urutan titik pengamatan masterbatch belum diisi. Begitu urutannya ada, pencatatannya sama seperti compound: tab per batch, tombol per titik, dan salin ke Excel.</p></div>
   <div id="cpwrap"><nav class="btabs" id="btabs" aria-label="Pilih batch"></nav>
   <div id="bpage"></div></div>
@@ -230,6 +231,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 .dock.hide{display:none}
 #toast{position:fixed;left:50%;top:16px;z-index:20;width:max-content;transform:translate(-50%,-200%);max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:15px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform 200ms ease-out}
 #bub{position:fixed;z-index:15;left:0;top:0;background:var(--co);color:var(--coInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
+#sug{position:absolute;z-index:25;background:var(--bg);border:1px solid var(--line);border-radius:10px;box-shadow:0 8px 24px rgba(0,0,0,.25);overflow:hidden}#sug button{display:block;width:100%;text-align:left;border-radius:0;background:transparent;min-height:44px;font-weight:500;border-top:1px solid var(--line)}#sug button:first-child{border-top:0}
 #toast.on{transform:translate(-50%,0);opacity:1}#toast{opacity:0;pointer-events:none}
 </style>
 <div class="dock" id="dock"><div class="wrap">
@@ -239,6 +241,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
   <button class="go" id="b-next">Pencet</button>
 </div></div>
 <div id="toast" role="status" aria-live="polite"></div>
+<div id="sug" role="listbox" hidden></div>
 <div id="bub" class="num" hidden aria-hidden="true">00:00:00</div>
 <datalist id="dl-tipe"></datalist>
 
@@ -279,7 +282,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.6.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.7.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -294,7 +297,10 @@ for(const s of Object.values(S).sort((a,b)=>b.updated-a.updated))for(const b of 
 const chips=(kind,cur)=>{const l=recent(kind).filter(v=>v!==cur);return l.length?'<div class="chips">'+l.map(v=>'<button type="button" data-a="chip" data-c="'+kind+'" data-v="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':''};
 const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note);
 function bDate(s,b){let mn0=0;for(const e of Object.values(b.t||{}))if(e&&e.t&&!e.m&&(!mn0||e.t<mn0))mn0=e.t;if(!mn0)return s.date||today();const d=new Date(mn0);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
-function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:old?old.line:'Line 1',created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};S[s.id]=s;cur=s.id;persist();return s}
+const hasStamp=s=>s.batches.some(b=>Object.values(b.t||{}).some(e=>e&&e.t)||(b.sp||[]).length);
+const metaOpen=b=>MO.has(b.id)||!b.tipe;
+function dockVis(){const s=ses();$('#dock').classList.toggle('hide',!$('#v-catat').classList.contains('on')||s.setup===false||metaOpen(act()))}
+function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:'',setup:false,created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};S[s.id]=s;cur=s.id;persist();return s}
 const ses=()=>S[cur]||newSession();
 const act=()=>{const s=ses();s.active=Math.min(Math.max(0,s.active|0),s.batches.length-1);return s.batches[s.active]};
 function persist(){try{localStorage.setItem(KEY,JSON.stringify(S));localStorage.setItem(CUR,cur)}catch(e){}}
@@ -311,7 +317,7 @@ try{new IntersectionObserver(es=>{for(const en of es){bb.hidden=en.isIntersectin
 let drag=null;bb.addEventListener('pointerdown',e=>{const r=bb.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};bb.setPointerCapture(e.pointerId)});
 bb.addEventListener('pointermove',e=>{if(!drag)return;pos={x:e.clientX-drag.dx,y:e.clientY-drag.dy};place()});
 const end=()=>{if(!drag)return;drag=null;try{localStorage.setItem('ct2.bub',JSON.stringify(pos))}catch(e){}};bb.addEventListener('pointerup',end);bb.addEventListener('pointercancel',end);addEventListener('resize',()=>{if(!bb.hidden)place()})}tick();setInterval(tick,250);
-function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n));$('#dock').classList.toggle('hide',n!=='catat'||ses().proc==='mb');if(n==='riwayat')renderHist()}
+function tab(n){document.querySelectorAll('.tabs button').forEach(b=>b.setAttribute('aria-selected',b.dataset.tab===n));document.querySelectorAll('.view').forEach(v=>v.classList.toggle('on',v.id==='v-'+n));dockVis();if(n==='riwayat')renderHist()}
 document.querySelector('.tabs').addEventListener('click',e=>{const b=e.target.closest('button');if(b)tab(b.dataset.tab)});
 
 /* logika titik */
@@ -352,8 +358,11 @@ return '<div class="pt'+(nk===k?' next':'')+'" data-k="'+k+'"><div class="nm">'+
 '<div class="ex"><input data-a="man" inputmode="decimal" placeholder="Isi jam manual, 08:39:32" value="'+(t?hms(t):'')+'"><button data-a="mansave">Simpan jam</button>'+
 '<input data-a="note" placeholder="Catatan titik ini" value="'+esc(e?e.n:'')+'">'+(t?'<button class="danger" data-a="clear">Kosongkan jam</button>':'')+'</div></div>'}
 function render(){const s=ses(),b=act(),i=s.active;const a=document.activeElement,keep=a&&a.dataset&&(a.dataset.f||(a.dataset.a==='note'?'note:'+a.closest('.pt').dataset.k:''));
-document.querySelectorAll('#v-catat .exp').forEach(x=>x.hidden=!fromHist);$('#f-date').value=s.date||today();$('#f-line').value=s.line||'Line 1';$('#f-proc').value=s.proc||'compound';
+document.querySelectorAll('#v-catat .exp').forEach(x=>x.hidden=!fromHist);$('#f-date').value=s.date||today();$('#f-line').value=s.line||'';$('#f-proc').value=s.proc||'compound';
 if(s.proc==='mb')s.proc='compound';const mb=false;$('#v-catat').classList.toggle('mb',mb);$('#cpwrap').hidden=mb;$('#mbwait').hidden=!mb;$('#w-line').hidden=mb;$('#dock').classList.toggle('hide',mb||!$('#v-catat').classList.contains('on'));if(mb)return;
+const st=s.setup!==false;$('#setup').hidden=st;$('#setsum').hidden=!st;$('#cpwrap').hidden=!st;
+if(st){const[y,mm,dd]=(s.date||today()).split('-');$('#setsum').innerHTML='<div><b>Compound, '+esc(s.line||'')+'</b> <span class="muted">'+dd+'/'+mm+'/'+y+'</span></div>'+(hasStamp(s)?'':'<button id="b-ubah">Ubah</button>')}
+dockVis();if(!st)return;
 renderTabs();
 const nk=nextKey(b);
 const G=[{id:'kn',n:'Kneader dan Transfer',k:['sir','load','stk','kel','conv','tsel']},{id:'om',n:'Open Mill',k:['mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender sampai Packing':'Sleeting sampai Packing',k:['mcal','mps','udc','ubo','ubc','pk0','pk1']}];
@@ -368,23 +377,23 @@ const sameRun=(()=>{let n=0;for(let j=i;j>=0;j--){const x=s.batches[j];if(x.tipe
 const sl=mn(b,'sir','load'),f1=m=>m==null?'–':md(m);
 const tiles=[['Kneader',f1(mn(b,'load','conv'))],['Transfer',f1(T(b,'tsel')?mn(b,'conv','tsel'):mn(b,'conv','mom'))],['Karet Nyangkut',f1(mn(b,'tsel','mom'))],['Open Mill',f1(T(b,'rolll')?mn(b,'mom','rolll'):mn(b,'mom','mps'))],useCal(b)?['Callender',f1(mn(b,'mcal','ubc'))]:['Sleeting',f1(mn(b,'mps','ubo'))],
 ['Batch Off sampai Packing',f1(mn(b,'udc','pk1'))],['Jarak antar Batch',f1(jarak(s,i))],['Sirine ke Loading',sl==null?'–':(sl>0?'+':'')+md(sl)],['Batch berurutan',sameRun+'/8']];
-const mo=MO.has(b.id)||!b.tipe;
+const mo=metaOpen(b);
 const flags=(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
 const meta=mo?'<div class="bmeta"><div class="grid">'+
-'<label class="wide">Tipe<input data-f="tipe" list="dl-tipe" value="'+esc(b.tipe)+'" placeholder="TN 7052" autocomplete="off">'+chips('tipe',b.tipe)+'</label>'+
-'<label>kg/batch<input data-f="kg" inputmode="decimal" value="'+esc(b.kg)+'">'+chips('kg',b.kg)+'</label>'+
+'<label class="wide">Tipe<input data-f="tipe" data-sug="tipe" value="'+esc(b.tipe)+'" placeholder="TN 7052" autocomplete="off"></label>'+
+'<label>kg/batch<input data-f="kg" data-sug="kg" inputmode="decimal" value="'+esc(b.kg)+'" autocomplete="off"></label>'+
 '<label>Jumlah P/N<input data-f="pn" inputmode="numeric" value="'+esc(b.pn)+'"></label>'+
 '<label>Sesi<select data-f="sesi"><option'+(b.sesi==='Pagi'?' selected':'')+'>Pagi</option><option'+(b.sesi==='Siang'?' selected':'')+'>Siang</option></select></label></div>'+
-'<div class="szs"><span class="lab">Ukuran per P/N, tebal x lebar (mm)</span>'+szArr(b).map((z,k)=>'<div class="szr"><span>P/N '+(k+1)+'</span><input data-sz="'+k+':t" inputmode="decimal" placeholder="Tebal" value="'+esc(z.t)+'" aria-label="Tebal P/N '+(k+1)+'"><span>x</span><input data-sz="'+k+':l" inputmode="decimal" placeholder="Lebar" value="'+esc(z.l)+'" aria-label="Lebar P/N '+(k+1)+'"></div>').join('')+chips('sz','')+'</div>'+
+'<div class="szs"><span class="lab">Ukuran per P/N, tebal x lebar (mm)</span>'+szArr(b).map((z,k)=>'<div class="szr"><span>P/N '+(k+1)+'</span><input data-sz="'+k+':t" data-sug="sz" autocomplete="off" inputmode="decimal" placeholder="Tebal" value="'+esc(z.t)+'" aria-label="Tebal P/N '+(k+1)+'"><span>x</span><input data-sz="'+k+':l" inputmode="decimal" placeholder="Lebar" value="'+esc(z.l)+'" aria-label="Lebar P/N '+(k+1)+'"></div>').join('')+'</div>'+
 (s.line==='Line 3'?'<p style="margin:10px 0 0"><label class="chk"><input type="checkbox" data-f="cal"'+(b.cal!==false?' checked':'')+'> Pakai callender (non injection)</label></p>':'')+
 (i>0?'<p style="margin:10px 0 0"><label class="chk"><input type="checkbox" data-f="skip"'+(b.skip?' checked':'')+'> Ada batch terlewat sebelum ini</label></p>':'')+
 '<label style="margin-top:10px">Catatan batch<input data-f="note" value="'+esc(b.note)+'" placeholder="Kejadian khusus, misal sisa karet ditambahkan"></label>'+
 '<button class="pri" data-a="meta" style="margin-top:10px;width:100%">Selesai</button>'+'</div>'
 :'<div class="bmeta mini"><div><b>'+esc(b.tipe)+'</b> <span class="muted">'+esc(b.kg)+' kg, '+esc(b.pn)+' P/N'+(szText(b)?' ('+esc(szText(b))+')':'')+', '+esc(b.sesi)+esc(flags)+'</span></div><button data-a="meta">Ubah</button></div>';
-$('#bpage').innerHTML=meta+
+$('#bpage').innerHTML=meta+(mo?'':
 '<div class="tsum"><div class="tiles">'+tiles.map(([l,v])=>'<div class="tile"><span>'+l+'</span><b class="num">'+v+'</b></div>').join('')+'</div>'+
 '<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p></div>'+
-rows+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
+rows)+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
 dock();lists()}
 function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,'sir')?null:s.batches.length-1}
@@ -397,7 +406,7 @@ $('#btabs').addEventListener('click',e=>{const x=e.target.closest('button');if(!
 if(x.dataset.i==='new'){s.batches.push(newBatch(s.batches[s.batches.length-1]));s.active=s.batches.length-1}else s.active=Number(x.dataset.i);save(s);render();scrollTo({top:$('#btabs').offsetTop-4})});
 $('#bpage').addEventListener('click',e=>{const x=e.target.closest('[data-a]');if(!x||x.tagName==='INPUT')return;const s=ses(),b=act(),a=x.dataset.a,row=x.closest('.pt'),k=row?row.dataset.k:x.dataset.k;
 if(a==='grp'){const g=x.dataset.g;UO[g]=x.getAttribute('aria-expanded')!=='true';render();return}
-if(a==='meta'){MO.has(b.id)?MO.delete(b.id):MO.add(b.id);render();return}
+if(a==='meta'){if(MO.has(b.id)||!b.tipe){if(!b.tipe){toast('Isi Tipe dulu');return}MO.delete(b.id)}else MO.add(b.id);render();return}
 if(a==='spstart'){b.sp=b.sp||[];if(b.sp.some(x=>!x.z)){toast('Selesaikan setting pisau yang sedang jalan dulu');return}b.sp.push({id:uid(),pn:Number(x.dataset.pn),a:Date.now(),z:null});save(s);render();return}
 if(a==='spstop'){const it=(b.sp||[]).find(y=>y.id===x.dataset.id);if(it){it.z=Date.now();try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}}save(s);render();return}
 if(a==='spdel'){if(!x.classList.contains('arm')){x.classList.add('arm');x.dataset.t=x.textContent;x.textContent='Hapus?';setTimeout(()=>{if(x.isConnected){x.classList.remove('arm');x.textContent=x.dataset.t}},2500);return}b.sp=(b.sp||[]).filter(y=>y.id!==x.dataset.id);save(s);render();return}
@@ -417,7 +426,9 @@ if(f){MO.add(b.id);b[f]=e.target.type==='checkbox'?e.target.checked:e.target.val
 if(e.target.dataset.a==='note'){const k=e.target.closest('.pt').dataset.k;b.t[k]=Object.assign({t:null,m:false},ent(b,k),{n:e.target.value});save(ses())}});
 $('#bpage').addEventListener('change',()=>lists());
 $('#f-date').addEventListener('input',e=>{const s=ses();s.date=e.target.value;save(s)});
-$('#f-line').addEventListener('change',e=>{const s=ses();s.line=e.target.value;save(s);render()});
+$('#f-line').addEventListener('change',e=>{const s=ses();s.line=e.target.value;save(s)});
+$('#b-setup').addEventListener('click',()=>{const s=ses();s.line=$('#f-line').value;s.date=$('#f-date').value||today();if(!s.line){toast('Pilih line dulu');return}s.setup=true;save(s);render()});
+$('#setsum').addEventListener('click',e=>{if(e.target.id!=='b-ubah')return;const s=ses();if(hasStamp(s))return;s.setup=false;save(s);render()});
 $('#f-proc').addEventListener('change',e=>{if(e.target.value==='mb'){e.target.value='compound';toast('Masterbatch: tunggu update selanjutnya, as soon as possible');return}const s=ses();s.proc='compound';save(s);render()});
 let tt=null;function toast(t){const n=$('#toast');n.textContent=t;n.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>n.classList.remove('on'),3000)}
 $('#b-next').addEventListener('click',()=>{const b=act(),k=nextKey(b);if(k)stamp(b,k);const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})});
@@ -476,6 +487,22 @@ if(!kg||!ct||!hr){$('#c-out').innerHTML=kv([['Isi kg/batch, jarak antar batch da
 const jm=ct/60,bph=60/jm,kph=bph*kg,r=[['Jarak antar batch',fmt(jm,2)+' menit'],['Batch per jam',fmt(bph,2)],['Kapasitas',fmt(kph,1)+' kg/jam'],['Output per '+fmt(hr,1)+' jam',fmt(kph*hr,0)+' kg']];
 if(tg){const mx=kg*hr*60/tg;r.push(['Jarak antar batch maksimal untuk '+fmt(tg,0)+' kg per hari',fmt(mx,2)+' menit ('+dur(mx*60)+')'])}$('#c-out').innerHTML=kv(r)}
 ['#w-v','#w-u','#m-v','#m-u','#c-kg','#c-ct','#c-h','#c-tg'].forEach(id=>$(id).addEventListener('input',konv));konv();
+
+/* dropdown riwayat isian */
+{let cur2=null;const box=$('#sug');
+const hide=()=>{box.hidden=true;cur2=null};
+const show=inp=>{const kind=inp.dataset.sug,v=inp.value.trim().toLowerCase();const l=recent(kind).filter(x=>x.toLowerCase().includes(v)&&x.toLowerCase()!==v).slice(0,5);
+if(!l.length){hide();return}cur2=inp;box.innerHTML=l.map(x=>'<button type="button" role="option" data-v="'+esc(x)+'">'+esc(x)+'</button>').join('');
+const r=inp.getBoundingClientRect();box.style.left=(r.left+scrollX)+'px';box.style.top=(r.bottom+scrollY+4)+'px';box.style.width=Math.max(r.width,140)+'px';box.hidden=false};
+document.addEventListener('focusin',e=>{if(e.target.dataset&&e.target.dataset.sug)show(e.target)});
+document.addEventListener('input',e=>{if(e.target.dataset&&e.target.dataset.sug)show(e.target)});
+document.addEventListener('focusout',e=>{if(e.target===cur2)setTimeout(()=>{if(document.activeElement!==cur2)hide()},150)});
+addEventListener('scroll',()=>{if(cur2&&!box.hidden)show(cur2)},{passive:true});
+box.addEventListener('pointerdown',e=>e.preventDefault());
+box.addEventListener('click',e=>{const x=e.target.closest('button');if(!x||!cur2)return;const v=x.dataset.v,inp=cur2,b=act();MO.add(b.id);
+if(inp.dataset.sug==='sz'){const k=+inp.dataset.sz.split(':')[0],[t,l]=v.split('x');b.sz=szArr(b);b.sz[k]={t:t||'',l:l||''};inp.value=t||'';const L=document.querySelector('[data-sz="'+k+':l"]');if(L)L.value=l||''}
+else{b[inp.dataset.f]=v;inp.value=v;if(inp.dataset.f==='tipe')renderTabs()}
+save(ses());hide()})}
 
 render();
 
