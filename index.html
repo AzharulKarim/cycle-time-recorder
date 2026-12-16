@@ -220,13 +220,13 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 <style>
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
 .dock .wrap{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"nx nx nx" "sir tip go";gap:6px 16px;align-items:stretch}
-.dock .nx{grid-area:nx}.dock .go{justify-self:end;width:100%;max-width:340px}.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink)}.dock #b-tip{grid-area:tip}.dock .go{grid-area:go}
+.dock .nx{grid-area:nx}.dock .go{justify-self:end;width:100%;max-width:340px}.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink)}.dock #b-tip,.dock #b-tsel{grid-area:tip}.dock .go{grid-area:go}
 .dock #b-tip[hidden]{display:none}
 .dock .nx{font-size:14px;color:var(--mut);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock .nx b{color:var(--ink);font-size:15px}
 .dock .go{background:var(--co);color:var(--coInk);min-height:48px;font:700 18px "Space Grotesk",sans-serif;padding:0 16px;border-radius:12px}
 .dock .side{min-height:48px;min-width:60px;padding:0 8px;font-size:13px;line-height:1.1}
-.dock #b-tip{background:var(--hi)}
+.dock #b-tip,.dock #b-tsel{background:var(--hi)}.dock #b-tsel[hidden]{display:none}
 .dock.hide{display:none}
 #toast{position:fixed;left:50%;top:16px;z-index:20;width:max-content;transform:translate(-50%,-200%);max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:15px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform 200ms ease-out}
 #bub{position:fixed;z-index:15;left:0;top:0;background:var(--co);color:var(--coInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
@@ -237,6 +237,7 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 <div class="dock" id="dock"><div class="wrap">
   <button class="side" id="b-sir">Sirine</button>
   <button class="side" id="b-tip" hidden>Tipisin</button>
+  <button class="side" id="b-tsel" hidden>Transfer<br>Selesai</button>
   <div class="nx">Berikutnya: <b id="nx">Loading</b></div>
   <button class="go" id="b-next">Pencet</button>
 </div></div>
@@ -266,7 +267,7 @@ const P=[
  {k:'stk',n:'Start Timer Kneader',d:'Ram kneader turun dan timer mulai'},
  {k:'kel',n:'Mulai Keluarkan Karet',d:'Karet mulai dikeluarkan dari kneader'},
  {k:'conv',n:'Conveyor / Orang Mulai Jalan',d:'Karet selesai keluar, conveyor atau orang mulai jalan'},
- {k:'tsel',n:'Transfer Selesai',d:'Bucket atau karet sudah di posisi maksimal, siap masuk open mill'},
+ {k:'tsel',n:'Transfer Selesai',d:'Bucket atau karet sudah di posisi maksimal, siap masuk open mill',opt:1},
  {k:'mom',n:'Masuk Open Mill',d:'Karet masuk nip open mill. Wajib dicatat'},
  {k:'tip',n:'Tipisin',d:'Mulai proses tipis, hanya tipe tertentu',opt:1},
  {k:'som',n:'Start Timer Open Mill',d:'Timer open mill mulai'},
@@ -283,7 +284,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.8.1';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.9.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -369,7 +370,7 @@ if(st){const[y,mm,dd]=(s.date||today()).split('-');$('#setsum').innerHTML='<div>
 dockVis();if(!st)return;
 renderTabs();
 const nk=nextKey(b);
-const G=[{id:'kn',n:'Kneader dan Transfer',k:['sir','load','stk','kel','conv','tsel']},{id:'om',n:'Open Mill',k:['mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender sampai Packing':'Sleeting sampai Packing',k:['mcal','mps','udc','ubo','ubc','pk0','pk1']}];
+const G=[{id:'kn',n:'Kneader',k:['sir','load','stk','kel','conv']},{id:'om',n:'Open Mill',k:['tsel','mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender':'Sleeting',k:['mcal','mps','udc','ubo','ubc']},{id:'pk',n:'Packing',k:['pk0','pk1']}];
 let rows='';
 const all=pts(b);for(const g of G){const ps=all.filter(x=>g.k.includes(x.p.k));const need=ps.filter(x=>!x.p.free&&!x.p.opt);const got=need.filter(x=>T(b,x.key)).length;
 const key=b.id+':'+g.id,open=key in UO?UO[key]:ps.some(x=>x.key===nk);
@@ -403,7 +404,7 @@ dock();lists()}
 function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,'sir')?null:s.batches.length-1}
 function dock(){const s=ses(),b=act(),nk=nextKey(b);$('#nx').textContent='B'+(s.active+1)+', '+(nk?ptName(b,nk):'batch selesai');$('#b-next').disabled=!nk;
 const st=sirTarget();$('#b-sir').innerHTML='Sirine<br>B'+((st==null?s.batches.length:st)+1);
-$('#b-tip').hidden=!(T(b,'mom')&&!T(b,'som')&&!T(b,'tip'))}
+$('#b-tip').hidden=!(T(b,'mom')&&!T(b,'som')&&!T(b,'tip'));$('#b-tsel').hidden=!(T(b,'conv')&&!T(b,'mom')&&!T(b,'tsel'))}
 
 /* event */
 $('#btabs').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const s=ses();
@@ -439,6 +440,7 @@ function undoToast(t,fn){const n=$('#toast');undoFn=fn;n.innerHTML='<span>'+esc(
 $('#toast').addEventListener('click',e=>{if(e.target.id!=='b-undo'||!undoFn)return;const f=undoFn;undoFn=null;f();const n=$('#toast');n.classList.remove('on','act');clearTimeout(tt)});
 $('#b-next').addEventListener('click',()=>{const b=act(),k=nextKey(b);if(k)stamp(b,k);const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})});
 $('#b-tip').addEventListener('click',()=>stamp(act(),'tip'));
+$('#b-tsel').addEventListener('click',()=>stamp(act(),'tsel'));
 $('#b-sir').addEventListener('click',()=>{const s=ses();let i=sirTarget(),made=null;const act0=s.active;if(i==null){made=newBatch(s.batches[s.batches.length-1]);s.batches.push(made);i=s.batches.length-1}stamp(s.batches[i],'sir');msg('Sirine dicatat di Batch '+(i+1)+'. Kalau salah batch, kosongkan lewat tombol ⋯');
 if(made)undoToast('Sirine '+hms(made.t.sir.t)+' tercatat di batch baru B'+(i+1),()=>{const j=s.batches.indexOf(made);if(j<0)return;delete made.t.sir;if(!Object.keys(made.t).length&&!(made.sp||[]).length&&!made.note){s.batches.splice(j,1);s.active=Math.min(act0,s.batches.length-1)}save(s);render()})});
 $('#b-new').addEventListener('click',()=>{fromHist=false;newSession();render();msg('Pengamatan baru dibuat. Pengamatan lama ada di Riwayat.')});

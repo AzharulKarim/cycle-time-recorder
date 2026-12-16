@@ -76,7 +76,8 @@ test('urutan titik Line 1 dan Line 3 tanpa callender', async () => {
   await observation('Line 1', 'A');
   const l1 = await tapAll();
   assert.equal(l1[0], 'Loading');
-  assert.ok(l1.includes('Transfer Selesai') && l1.includes('Masuk Callender') && l1.includes('Bikin Roll'));
+  assert.ok(l1.includes('Masuk Callender') && l1.includes('Bikin Roll'));
+  assert.ok(!l1.includes('Transfer Selesai'), 'Transfer Selesai opsional, tidak masuk urutan wajib');
   assert.equal(l1.at(-1), 'Packing Selesai');
 
   await observation('Line 3', 'B', { pn: '2', noCallender: true });
@@ -214,4 +215,18 @@ test('urungkan sirine yang membuat batch baru ikut menghapus batch itu', async (
   assert.equal(await count(), 2, 'sirine kedua membuat B2');
   await page.click('#b-undo');
   assert.equal(await count(), 1, 'B2 kosong ikut hilang');
+});
+
+test('Transfer Selesai opsional muncul di bar bawah setelah Conveyor', async () => {
+  await observation('Line 1', 'A');
+  for (let i = 0; i < 3; i++) await page.click('#b-next');
+  assert.ok(!(await page.isVisible('#b-tsel')), 'belum muncul sebelum Conveyor');
+  await page.click('#b-next');
+  assert.ok(await page.isVisible('#b-tsel'));
+  assert.equal((await page.innerText('#nx')).split(', ')[1], 'Masuk Open Mill', 'yang disorot tetap Masuk Open Mill');
+  await page.click('#b-tsel');
+  assert.ok(!(await page.isVisible('#b-tsel')));
+  assert.ok((await page.locator('.tile span').allInnerTexts()).includes('Transfer'));
+  const groups = await page.locator('[data-a=grp] span:first-child').allInnerTexts();
+  assert.deepEqual(groups.map(g => g.replace(/^[▸▾] /, '')), ['Kneader', 'Open Mill', 'Callender', 'Packing']);
 });
