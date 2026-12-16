@@ -292,7 +292,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.11.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.11.1';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -673,7 +673,7 @@ function setStatus(){const n=Object.values(S).filter(dirty).length+dels.length;l
 if(!cfg.url)t='Tersimpan di HP';else if(!navigator.onLine)t=n?'Offline, '+n+' menunggu':'Offline, aman di HP';else if(busy)t='Mengirim ke Sheets…';else if(lastErr&&n)t='Gagal kirim, coba lagi';else if(n)t=n+' belum terkirim';else t=lastOk?'Terkirim '+hms(lastOk).slice(0,5):'Tersambung ke Sheets';
 if(saveErr)t='Gagal simpan di HP';$('#sync').textContent=t}
 function schedule(ms=4000){setStatus();clearTimeout(timer);if(cfg.url)timer=setTimeout(syncAll,ms)}
-const spDone=b=>(b.sp||[]).filter(x=>x.z&&x.pn<=pnN(b));
+function spDone(b){return(b.sp||[]).filter(x=>x.z&&x.pn<=pnN(b))}
 function knifeRows(s){const out=[];s.batches.forEach((b,i)=>spDone(b).forEach(x=>{const z=szArr(b)[x.pn-1];out.push({key:s.id+':'+b.id+':sp'+x.id,batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,x.pn,z&&(z.t||z.l)?(z.t||'?')+'x'+(z.l||'?'):'',hms(x.a),hms(x.z)]})}));return out}
 function sizeRows(s){const out=[];s.batches.forEach((b,i)=>{const[S0,E0]=perSet(b),pr=useCal(b)?'Callender':'Sleeting';szArr(b).forEach((z,k)=>{const a=T(b,S0+'#'+(k+1)),c=T(b,E0+'#'+(k+1));if(z.t||z.l||a||c)out.push({key:s.id+':'+b.id+':pn'+(k+1),batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,k+1,z.t,z.l,pr,a?hms(a):'',c?hms(c):''],manual:[M(b,S0+'#'+(k+1))?8:-1,M(b,E0+'#'+(k+1))?9:-1].filter(j=>j>=0)})})});return out}
 /* kolom jam yang diisi manual, ditandai kuning di Sheet dan di file Excel */
@@ -699,7 +699,13 @@ $('#cfg-msg').textContent='Mengetes sambungan…';try{await call({action:'ping'}
 $('#cfg-push').addEventListener('click',()=>{if(!cfg.url){$('#cfg-msg').textContent='Isi URL Web App dulu.';return}for(const s of Object.values(S))if(!isEmpty(s))s.synced=0;persist();syncAll()});
 $('#cfg-persist').addEventListener('click',async()=>{try{const ok=await navigator.storage.persist();$('#per-msg').textContent=ok?'Data di HP ini disimpan permanen.':'Browser belum mengizinkan. Pasang aplikasinya ke layar utama, lalu coba lagi.'}catch(e){$('#per-msg').textContent='Browser ini tidak mendukung.'}});
 try{navigator.storage&&navigator.storage.persist&&navigator.storage.persisted().then(p=>{if(p)$('#per-msg').textContent='Data di HP ini sudah disimpan permanen.'})}catch(e){}
-if('serviceWorker' in navigator)addEventListener('load',()=>navigator.serviceWorker.register('sw.js').catch(()=>{}));
+/* Service worker. Aplikasi yang dipasang di HP sering cuma dilanjutkan, tidak dibuka ulang,
+   jadi cek versi baru juga setiap aplikasi kembali tampil. Begitu versi baru aktif, halaman dimuat ulang
+   sekali, kecuali sedang mengetik: dimuat ulang saat aplikasi ditinggal. Data sudah tersimpan di HP setiap pencetan. */
+if('serviceWorker' in navigator){const had=!!navigator.serviceWorker.controller;let rl=false;
+const reload=()=>{if(rl)return;const a=document.activeElement;if(a&&/^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)&&document.visibilityState==='visible'){document.addEventListener('visibilitychange',reload,{once:true});return}rl=true;location.reload()};
+navigator.serviceWorker.addEventListener('controllerchange',()=>{if(had)reload()});
+addEventListener('load',()=>navigator.serviceWorker.register('sw.js',{updateViaCache:'none'}).then(reg=>{document.addEventListener('visibilitychange',()=>{if(document.visibilityState==='visible')reg.update().catch(()=>{})})}).catch(()=>{}))}
 setStatus();schedule(1500);
 }
 </script>

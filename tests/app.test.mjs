@@ -291,3 +291,46 @@ test('kotak ringkasan bisa dipencet untuk melihat rincian', async () => {
   await page.click('[data-tid=kn]');
   assert.equal(await page.locator('.tdet').count(), 0, 'tertutup lagi');
 });
+
+test('aplikasi yang dilanjutkan pindah sendiri ke versi baru walau cache browser masih lama', { timeout: 60000 }, async () => {
+  const os = await import('node:os');
+  const path = await import('node:path');
+  const { ROOT } = await import('./helpers.mjs');
+  const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'ct-'));
+  for (const f of fs.readdirSync(ROOT)) if (/\.(html|js|webmanifest|png)$/.test(f)) fs.copyFileSync(path.join(ROOT, f), path.join(dir, f));
+  // Seperti GitHub Pages: browser boleh menyimpan file 10 menit
+  const srv = await startStatic(dir, { 'Cache-Control': 'max-age=600' });
+  const c2 = await browser.newContext({ viewport: { width: 360, height: 740 } });
+  try {
+    const pg = await c2.newPage();
+    await pg.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+    await pg.goto(srv.url);
+    await pg.waitForFunction(() => navigator.serviceWorker.controller);
+    await pg.reload();
+    await pg.waitForFunction(() => navigator.serviceWorker.controller);
+    const lama = await pg.evaluate(() => document.querySelector('#ver').textContent);
+    for (const f of ['index.html', 'sw.js']) {
+      const p = path.join(dir, f);
+      fs.writeFileSync(p, fs.readFileSync(p, 'utf8').replace(/VER='[\d.]+'/, "VER='9.9.9'").replace(/ct-[\d.]+/, 'ct-9.9.9'));
+    }
+    // Aplikasi kembali tampil tanpa dibuka ulang
+    await pg.evaluate(() => document.dispatchEvent(new Event('visibilitychange')));
+    await pg.waitForFunction(() => document.querySelector('#ver') && document.querySelector('#ver').textContent === 'Versi 9.9.9', null, { timeout: 20000 });
+    assert.notEqual(lama, 'Versi 9.9.9');
+  } finally {
+    await c2.close();
+    await srv.close();
+  }
+});
+
+test('dibuka ulang dengan data yang sudah ada: tidak error, versi dan pengaturan tampil', async () => {
+  await connect();
+  await observation('Line 3', 'ULANG', { pn: '2' });
+  for (let i = 0; i < 12; i++) await page.click('#b-next');
+  await page.reload();
+  await page.waitForTimeout(500);
+  assert.deepEqual(page.errors, [], 'tidak ada error saat dibuka dengan data lama');
+  await page.click('[data-tab=atur]');
+  assert.match(await page.innerText('#ver'), /^Versi \d/);
+  assert.equal(await page.inputValue('#cfg-sec'), 'k', 'kode rahasia tetap yang tersimpan');
+});

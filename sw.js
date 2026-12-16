@@ -1,9 +1,10 @@
 // Naikkan angka versi ini setiap kali file aplikasi diubah, supaya HP mengambil versi baru.
-const VERSION = 'ct-1.11.0';
+const VERSION = 'ct-1.11.1';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 
 self.addEventListener('install', e => {
-  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));
+  // cache: 'reload' supaya file baru diambil dari server, bukan dari cache browser yang mungkin masih versi lama
+  e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL.map(u => new Request(u, { cache: 'reload' })))).then(() => self.skipWaiting()));
 });
 
 self.addEventListener('activate', e => {
@@ -22,7 +23,8 @@ self.addEventListener('fetch', e => {
   // Pakai yang tersimpan dulu supaya langsung terbuka walau tanpa sinyal, lalu perbarui di belakang
   e.respondWith(caches.open(VERSION).then(async cache => {
     const hit = await cache.match(req, { ignoreSearch: sameOrigin });
-    const net = fetch(req).then(res => {
+    // File aplikasi sendiri selalu dicek ulang ke server (no-cache), font boleh dari cache browser
+    const net = (sameOrigin ? fetch(req.url, { cache: 'no-cache', credentials: 'same-origin' }) : fetch(req)).then(res => {
       if (res && (res.ok || res.type === 'opaque')) cache.put(req, res.clone());
       return res;
     }).catch(() => null);
