@@ -18,7 +18,8 @@ Aplikasi pencatat time study untuk HP. Bisa dipasang ke layar utama seperti apli
 
 1. Siapkan Google Sheet dengan sheet input yang kolomnya sesuai dengan data yang dikirim aplikasi.
 2. Buka **Ekstensi, Apps Script**, tempel isi [`apps-script/Code.gs`](apps-script/Code.gs), lalu ganti `GANTI_DENGAN_KODE_RAHASIA_KAMU` dengan kode rahasia buatanmu sendiri.
-3. Pilih **Terapkan, Deployment baru**, jenis **Aplikasi web**: jalankan sebagai **Saya**, akses **Siapa saja**. Salin URL yang berakhiran `/exec`.
+3. Sheet perhitungan dibuat oleh fungsi `pasangRincian` di `Code.gs`. Pilih fungsi itu di editor, pencet **Jalankan** sekali, lalu izinkan aksesnya. Fungsi ini menolak jalan kalau susunan sheet tidak sesuai atau sheet perhitungan sudah ada.
+4. Pilih **Terapkan, Deployment baru**, jenis **Aplikasi web**: jalankan sebagai **Saya**, akses **Siapa saja**. Salin URL yang berakhiran `/exec`.
 
 Akses "Siapa saja" diperlukan supaya HP bisa mengirim data tanpa login Google. Data hanya diterima kalau kode rahasianya benar. Setiap kali script diubah, buat **Versi baru** di Kelola deployment supaya perubahannya berlaku. URL-nya tetap sama.
 

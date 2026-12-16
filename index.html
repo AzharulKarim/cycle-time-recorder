@@ -96,7 +96,9 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 .gh.full .num{color:var(--co)}.gb{padding:0 2px}
 .tsum{margin-top:8px}.tiles{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px}
 .tile{background:var(--zone);border-radius:10px;padding:6px 8px;display:flex;flex-direction:column;justify-content:space-between;gap:2px}
-.tile span{font-size:14px;color:var(--mut);line-height:1.2}.tile b{font-size:17px}
+.tile span{font-size:14px;color:var(--mut);line-height:1.2}.tile b{font-size:16px;line-height:1.15;white-space:normal;overflow-wrap:anywhere}
+.tile.tb{position:relative;font-weight:400;white-space:normal;padding-right:14px;border:1px solid var(--line);text-align:left;font:inherit;color:inherit;min-height:44px;cursor:pointer}.tile.tb.on{border-color:var(--co)}.tile.tb i{position:absolute;top:4px;right:6px;font-style:normal;font-size:12px;color:var(--mut)}
+.tdet{margin-top:6px;background:var(--zone);border-radius:10px;padding:8px 10px}.tdet b{display:block;font-size:14px;margin-bottom:4px}
 .leg{font-size:14px;color:var(--mut);margin:4px 0 0}
 .chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}.chips button{min-height:36px;padding:0 12px;font-size:14px;font-weight:500;background:var(--bg);border:1px solid var(--line);color:var(--ink);border-radius:999px}
 .szs{margin-top:10px;display:grid;gap:6px}.szs .lab{font-size:13px;color:var(--mut);font-weight:500}.szr{display:grid;grid-template-columns:52px minmax(0,1fr) 14px minmax(0,1fr);gap:6px;align-items:center;font-size:14px;color:var(--mut)}
@@ -290,7 +292,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.10.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.11.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -353,6 +355,18 @@ if(k==='pk0'){const u=T(b,'udc');return u&&t<u?'Lebih awal dari '+PN.udc.n+', ce
 if(k==='pk1'){let mx=0,mk='';for(let j=0;j<i;j++){const v=T(b,q[j]);if(v&&v>mx){mx=v;mk=q[j]}}return mx&&t<mx?'Lebih awal dari '+ptName(b,mk)+', cek lagi':''}
 for(let j=i-1;j>=0;j--){if(q[j]==='pk0')continue;const v=T(b,q[j]);if(v)return t<v?'Lebih awal dari '+ptName(b,q[j])+', cek lagi':''}return''}
 const mn=(b,a,c)=>T(b,a)&&T(b,c)?(T(b,c)-T(b,a))/60000:null;
+/* ringkasan per proses dan rinciannya, sama dengan sheet Rincian Durasi */
+let TO=null;
+function rincian(s,i){const b=s.batches[i],cal=useCal(b),n=pnN(b),[S0,E0]=perSet(b),ok=d=>d.filter(x=>x[1]!=null);
+const pnD=[],jeda=[],sp=spDone(b);for(let k=1;k<=n;k++){const d=mn(b,S0+'#'+k,E0+'#'+k);if(d!=null)pnD.push(['P/N '+k,d]);if(k>1){const j=mn(b,E0+'#'+(k-1),S0+'#'+k);if(j!=null)jeda.push([k,j])}}
+const spOf=k=>sp.filter(x=>x.pn===k).reduce((a,x)=>a+(x.z-x.a)/60000,0),sum=a=>a.reduce((t,x)=>t+x[1],0);
+const per=n>1?[...pnD,['Jeda antar P/N',jeda.length?sum(jeda):null],['Setting pisau',sp.length?sp.reduce((a,x)=>a+(x.z-x.a)/60000,0):null],['Lain lain (jalan, dsb)',jeda.length?jeda.reduce((a,[k,j])=>a+j-spOf(k),0):null]]:[];
+return[{id:'kn',l:'Kneader',v:mn(b,'load','conv'),d:ok([['Loading',mn(b,'load','stk')],['Proses kneader',mn(b,'stk','kel')],['Keluarin karet',mn(b,'kel','conv')]])},
+{id:'tr',l:'Transfer',v:mn(b,'conv','mom'),d:ok([['Transfer',T(b,'tsel')?mn(b,'conv','tsel'):mn(b,'conv','mom')],['Karet nyangkut',mn(b,'tsel','mom')]])},
+{id:'om',l:'Open Mill',v:T(b,'rolll')?mn(b,'mom','rolll'):mn(b,'mom','mps'),d:ok([['Tipisin',mn(b,'mom','tip')],['Naikin karet ke stock blender',T(b,'tip')?mn(b,'tip','som'):mn(b,'mom','som')],['Milling + timer',mn(b,'som','omk')],...(cal?[['Potong karet stock blender',mn(b,'omk','roll')],['Bikin roll',mn(b,'roll','rolll')]]:[['Sampai mulai potong sleeting',mn(b,'omk','mps')]])])},
+cal?{id:'cp',l:'Callender',v:mn(b,'mcal','ubc'),d:ok([['Sampai ujung depan keluar',mn(b,'mcal','udc')],['Sisa lembaran',mn(b,'udc','ubc')],...per])}
+:{id:'cp',l:'Sleeting',v:mn(b,'mps','ubo'),d:ok([['Sampai ujung depan keluar',mn(b,'mps','udc')],['Sisa lembaran',mn(b,'udc','ubo')],...per])},
+{id:'off',l:'Batch Off sampai Packing',v:mn(b,'udc','pk1'),d:ok([['Di conveyor',mn(b,'udc','pk0')],['Packing',mn(b,'pk0','pk1')]])}]}
 function jarak(s,i){const b=s.batches[i],p=s.batches[i-1];if(!p||b.skip||p.sesi!==b.sesi||!T(b,'mom')||!T(p,'mom'))return null;return(T(b,'mom')-T(p,'mom'))/60000}
 const fm=m=>m==null?'–':md(m);
 const md=m=>{let x=Math.round(m*60);const ng=x<0;x=Math.abs(x);const a=Math.floor(x/60),d=x%60;return(ng?'−':'')+(a?a+' mnt'+(d?' ':''):'')+(d||!a?d+' dtk':'')};
@@ -386,9 +400,9 @@ if(!open)continue;rows+='<div class="gb">';
 for(const x of ps){if(g.id==='cp'&&x.pn&&x.key===perSet(b)[0]+'#'+x.pn)rows+=spHTML(b,x.pn);if(x.p.opt&&!T(b,x.key)&&!(b.t[x.key]&&b.t[x.key].n)){rows+='<button class="opt" data-a="opt" data-k="'+x.key+'">+ '+esc(x.p.n)+' (opsional)</button>';continue}rows+=ptHTML(b,x,nk)}
 rows+='</div>'}
 const sameRun=(()=>{let n=0;for(let j=i;j>=0;j--){const x=s.batches[j];if(x.tipe!==b.tipe||(j<i&&(x.sesi!==s.batches[j+1].sesi||s.batches[j+1].skip)))break;n++}return n})();
-const sl=mn(b,'sir','load'),f1=m=>m==null?'–':md(m);
-const tiles=[['Kneader',f1(mn(b,'load','conv'))],['Transfer',f1(T(b,'tsel')?mn(b,'conv','tsel'):mn(b,'conv','mom'))],['Karet Nyangkut',f1(mn(b,'tsel','mom'))],['Open Mill',f1(T(b,'rolll')?mn(b,'mom','rolll'):mn(b,'mom','mps'))],useCal(b)?['Callender',f1(mn(b,'mcal','ubc'))]:['Sleeting',f1(mn(b,'mps','ubo'))],
-['Batch Off sampai Packing',f1(mn(b,'udc','pk1'))],['Jarak antar Batch',f1(jarak(s,i))],['Sirine ke Loading',sl==null?'–':(sl>0?'+':'')+md(sl)],['Batch berurutan',sameRun+'/8']];
+const sl=mn(b,'sir','load');
+const tiles=rincian(s,i).concat([{l:'Jarak antar Batch',v:jarak(s,i)},{l:'Sirine ke Loading',v:sl,txt:sl==null?null:(sl>0?'+':'')+md(sl)},{l:'Batch berurutan',v:0,txt:sameRun+'/8'}]).filter(x=>x.v!=null);
+const tOpen=tiles.find(x=>x.id&&x.id===TO&&x.d.length);
 const mo=metaOpen(b);
 const flags=(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
 const meta=mo?'<div class="bmeta"><div class="grid">'+
@@ -403,7 +417,8 @@ const meta=mo?'<div class="bmeta"><div class="grid">'+
 '<button class="pri" data-a="meta" style="margin-top:10px;width:100%">Selesai</button>'+'</div>'
 :'<div class="bmeta mini"><div><b>'+esc(b.tipe)+'</b> <span class="muted">'+esc(b.kg)+' kg, '+esc(b.pn)+' P/N'+(szText(b)?' ('+esc(szText(b))+')':'')+', '+esc(b.sesi)+esc(flags)+'</span></div><button data-a="meta">Ubah</button></div>';
 $('#bpage').innerHTML=meta+(mo?'':
-'<div class="tsum"><div class="tiles">'+tiles.filter(([l,v])=>v!=='–'&&v!=='tanpa').map(([l,v])=>'<div class="tile"><span>'+l+'</span><b class="num">'+v+'</b></div>').join('')+'</div>'+
+'<div class="tsum"><div class="tiles">'+tiles.map(x=>{const inner='<span>'+esc(x.l)+'</span><b class="num">'+esc(x.txt||md(x.v))+'</b>';return x.d&&x.d.length?'<button class="tile tb'+(tOpen===x?' on':'')+'" data-a="tile" data-tid="'+x.id+'" aria-expanded="'+(tOpen===x)+'">'+inner+'<i aria-hidden="true">'+(tOpen===x?'▴':'▾')+'</i></button>':'<div class="tile">'+inner+'</div>'}).join('')+'</div>'+
+(tOpen?'<div class="tdet"><b>Rincian '+esc(tOpen.l)+'</b><div class="kv">'+tOpen.d.map(([l,v])=>'<span>'+esc(l)+'</span><span>'+md(v)+'</span>').join('')+'</div></div>':'')+
 (sl==null?'':'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p>')+'</div>'+
 rows)+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
@@ -417,6 +432,7 @@ $('#b-tip').hidden=!(T(b,'mom')&&!T(b,'som')&&!T(b,'tip'));$('#b-tsel').hidden=!
 $('#btabs').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const s=ses();
 if(x.dataset.i==='new'){s.batches.push(newBatch(s.batches[s.batches.length-1]));s.active=s.batches.length-1}else s.active=Number(x.dataset.i);save(s);render();scrollTo({top:$('#btabs').offsetTop-4})});
 $('#bpage').addEventListener('click',e=>{const x=e.target.closest('[data-a]');if(!x||x.tagName==='INPUT')return;const s=ses(),b=act(),a=x.dataset.a,row=x.closest('.pt'),k=row?row.dataset.k:x.dataset.k;
+if(a==='tile'){TO=TO===x.dataset.tid?null:x.dataset.tid;render();return}
 if(a==='grp'){const g=x.dataset.g;UO[g]=x.getAttribute('aria-expanded')!=='true';render();return}
 if(a==='meta'){if(MO.has(b.id)||!b.tipe){if(!b.tipe){toast('Isi Tipe dulu');return}MO.delete(b.id)}else MO.add(b.id);render();return}
 if(a==='spstart'){b.sp=b.sp||[];if(b.sp.some(x=>!x.z)){toast('Selesaikan setting pisau yang sedang jalan dulu');return}b.sp.push({id:uid(),pn:Number(x.dataset.pn),a:Date.now(),z:null});save(s);render();return}
@@ -483,31 +499,112 @@ const xe=v=>String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>"
 const xcol=j=>{let s='';j++;while(j){const m=(j-1)%26;s=String.fromCharCode(65+m)+s;j=(j-m-1)/26}return s};
 const xDay=x=>{const p=String(x).split('-').map(Number);return Date.UTC(p[0],p[1]-1,p[2])/864e5+25569};
 const xTime=x=>{const p=String(x).split(':').map(Number);return(p[0]*3600+p[1]*60+(p[2]||0))/86400};
-/* tipe kolom: d tanggal, t jam, n angka, selain itu teks. Gaya: 1 judul, 2 tanggal, 3 jam, 4 jam kuning */
-function xSheet(head,rows,ty,wide){const cell=(r,j,v,man)=>{const ref=xcol(j)+r,k=ty[j];if(v===''||v==null)return'';
+/*RINCIAN*/
+// Daftar kolom perhitungan. Sama persis dengan yang ada di aplikasi (index.html).
+// {r} = baris ini, {p} = baris sebelumnya. t: d tanggal, m durasi menit:detik.
+const RINCIAN = (function () {
+  const I = "'Input Data'!", U = "'Ukuran PN'!", SP = "'Setting Pisau'!", RP = "'Rincian PN'!";
+  const ada = (s, c) => 'IF(' + s + c + '{r}="","",' + s + c + '{r})';
+  const sel = (a, b) => 'IF(AND(ISNUMBER(' + I + a + '{r}),ISNUMBER(' + I + b + '{r})),' + I + b + '{r}-' + I + a + '{r},"")';
+  const pn = c => 'IF(' + I + 'AD{r}="","",IF(COUNTIFS(' + RP + '$L$5:$L$404,' + I + 'AD{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$L$5:$L$404,' + I + 'AD{r})))';
+  return {
+    durasi: {
+      sheet: 'Rincian Durasi', sumber: 'Input Data', awal: 5, akhir: 204,
+      catatan: 'Satu baris untuk satu batch, nomor barisnya sama dengan Input Data. Semua kolom berisi rumus, jangan diisi tangan. Huruf di judul kolom adalah kolom jam di Input Data, misalnya J = Loading.',
+      kolom: [
+        { k: 'no', h: 'No', f: ada(I, 'A') },
+        { k: 'tgl', h: 'Tanggal', f: ada(I, 'B'), t: 'd' },
+        { k: 'sesi', h: 'Sesi', f: ada(I, 'C') },
+        { k: 'line', h: 'Line', f: ada(I, 'D') },
+        { k: 'tipe', h: 'Tipe', f: ada(I, 'E') },
+        { k: 'kg', h: 'kg/batch', f: ada(I, 'F') },
+        { k: 'jpn', h: 'Jumlah P/N', f: ada(I, 'G') },
+        { k: 'kneader', h: 'Kneader total (J → M)', f: sel('J', 'M'), t: 'm', g: 'Kneader' },
+        { k: 'loading', h: 'Loading (J → K)', f: sel('J', 'K'), t: 'm', g: 'Kneader' },
+        { k: 'proses', h: 'Proses kneader (K → L)', f: sel('K', 'L'), t: 'm', g: 'Kneader' },
+        { k: 'keluar', h: 'Keluarin karet (L → M)', f: sel('L', 'M'), t: 'm', g: 'Kneader' },
+        { k: 'transferTotal', h: 'Transfer total (M → O)', f: sel('M', 'O'), t: 'm', g: 'Transfer' },
+        { k: 'transfer', h: 'Transfer (M → N, kalau N kosong M → O)', f: 'IF(ISNUMBER(' + I + 'M{r}),IF(ISNUMBER(' + I + 'N{r}),' + I + 'N{r}-' + I + 'M{r},IF(ISNUMBER(' + I + 'O{r}),' + I + 'O{r}-' + I + 'M{r},"")),"")', t: 'm', g: 'Transfer' },
+        { k: 'nyangkut', h: 'Karet nyangkut (N → O)', f: sel('N', 'O'), t: 'm', g: 'Transfer' },
+        { k: 'om', h: 'Open Mill total (O → T, sleeting O → V)', f: 'IF(ISNUMBER(' + I + 'O{r}),IF(ISNUMBER(' + I + 'T{r}),' + I + 'T{r}-' + I + 'O{r},IF(ISNUMBER(' + I + 'V{r}),' + I + 'V{r}-' + I + 'O{r},"")),"")', t: 'm', g: 'Open Mill' },
+        { k: 'tipisin', h: 'Tipisin (O → P)', f: sel('O', 'P'), t: 'm', g: 'Open Mill' },
+        { k: 'naik', h: 'Naikin karet ke stock blender (P → Q, tanpa tipisin O → Q)', f: 'IF(ISNUMBER(' + I + 'Q{r}),IF(ISNUMBER(' + I + 'P{r}),' + I + 'Q{r}-' + I + 'P{r},IF(ISNUMBER(' + I + 'O{r}),' + I + 'Q{r}-' + I + 'O{r},"")),"")', t: 'm', g: 'Open Mill' },
+        { k: 'milling', h: 'Milling + timer (Q → R)', f: sel('Q', 'R'), t: 'm', g: 'Open Mill' },
+        { k: 'potong', h: 'Potong karet stock blender (R → S)', f: sel('R', 'S'), t: 'm', g: 'Open Mill' },
+        { k: 'roll', h: 'Bikin roll (S → T)', f: sel('S', 'T'), t: 'm', g: 'Open Mill' },
+        { k: 'kesleeting', h: 'Sampai mulai potong sleeting (R → V)', f: sel('R', 'V'), t: 'm', g: 'Open Mill' },
+        { k: 'cal', h: 'Callender total (U → Y)', f: sel('U', 'Y'), t: 'm', g: 'Callender' },
+        { k: 'calDepan', h: 'Callender sampai ujung depan keluar (U → W)', f: sel('U', 'W'), t: 'm', g: 'Callender' },
+        { k: 'calSisa', h: 'Callender sisa lembaran (W → Y)', f: sel('W', 'Y'), t: 'm', g: 'Callender' },
+        { k: 'sl', h: 'Sleeting total (V → X)', f: sel('V', 'X'), t: 'm', g: 'Sleeting' },
+        { k: 'slDepan', h: 'Sleeting sampai ujung depan keluar (V → W)', f: sel('V', 'W'), t: 'm', g: 'Sleeting' },
+        { k: 'slSisa', h: 'Sleeting sisa lembaran (W → X)', f: sel('W', 'X'), t: 'm', g: 'Sleeting' },
+        { k: 'pnDurasi', h: 'Jumlah durasi P/N (dari Rincian PN)', f: pn('G'), t: 'm', g: 'Per P/N' },
+        { k: 'pnJeda', h: 'Jeda antar P/N (setting pisau + lain lain)', f: pn('H'), t: 'm', g: 'Per P/N' },
+        { k: 'pnPisau', h: 'Setting pisau', f: pn('I'), t: 'm', g: 'Per P/N' },
+        { k: 'pnLain', h: 'Lain lain (jalan, dsb)', f: pn('K'), t: 'm', g: 'Per P/N' },
+        { k: 'off', h: 'Batch off sampai packing total (W → AA)', f: sel('W', 'AA'), t: 'm', g: 'Batch off sampai packing' },
+        { k: 'conveyor', h: 'Di conveyor (W → Z)', f: sel('W', 'Z'), t: 'm', g: 'Batch off sampai packing' },
+        { k: 'packing', h: 'Packing (Z → AA)', f: sel('Z', 'AA'), t: 'm', g: 'Batch off sampai packing' },
+        { k: 'jarak', h: 'Jarak antar batch (O batch ini dikurangi O batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + I + 'O{r}),ISNUMBER(' + I + 'O{p}),' + I + 'B{r}=' + I + 'B{p},' + I + 'C{r}=' + I + 'C{p},' + I + 'D{r}=' + I + 'D{p}),' + I + 'O{r}-' + I + 'O{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'jarakTipe', h: 'Jarak antar batch tipe sama', f: 'IF(AND(ISNUMBER(AI{r}),' + I + 'E{r}=' + I + 'E{p}),AI{r},"")', t: 'm', g: 'Cycle line' },
+        { k: 'kgPrev', h: 'kg batch sebelumnya', f: 'IF(ISNUMBER(AI{r}),' + I + 'F{p},"")', g: 'Cycle line' },
+        { k: 'sirine', h: 'Selisih Loading dan Sirine (I → J)', f: sel('I', 'J'), t: 'm' },
+        { k: 'id', h: 'ID Batch', f: ada(I, 'AD') }
+      ]
+    },
+    pn: {
+      sheet: 'Rincian PN', sumber: 'Ukuran PN', awal: 5, akhir: 404,
+      catatan: 'Satu baris untuk satu P/N, nomor barisnya sama dengan Ukuran PN. Semua kolom berisi rumus. Setting pisau diambil dari sheet Setting Pisau dengan ID Batch dan nomor P/N yang sama.',
+      kolom: [
+        { k: 'tgl', h: 'Tanggal', f: ada(U, 'A'), t: 'd' },
+        { k: 'line', h: 'Line', f: ada(U, 'B') },
+        { k: 'tipe', h: 'Tipe', f: ada(U, 'C') },
+        { k: 'batch', h: 'Batch', f: ada(U, 'D') },
+        { k: 'pn', h: 'P/N ke', f: ada(U, 'E') },
+        { k: 'proses', h: 'Proses', f: ada(U, 'H') },
+        { k: 'durasi', h: 'Durasi P/N (Mulai → Selesai)', f: 'IF(AND(ISNUMBER(' + U + 'I{r}),ISNUMBER(' + U + 'J{r})),' + U + 'J{r}-' + U + 'I{r},"")', t: 'm' },
+        { k: 'jeda', h: 'Jeda dari P/N sebelumnya (Selesai sebelumnya → Mulai)', f: 'IF(AND(ISNUMBER(' + U + 'I{r}),ISNUMBER(' + U + 'J{p}),' + U + 'K{r}<>"",' + U + 'K{r}=' + U + 'K{p}),' + U + 'I{r}-' + U + 'J{p},"")', t: 'm' },
+        { k: 'pisau', h: 'Setting pisau (total)', f: 'IF(' + U + 'K{r}="","",SUMPRODUCT((' + SP + '$I$5:$I$404=' + U + 'K{r})*(' + SP + '$E$5:$E$404=' + U + 'E{r})*ISNUMBER(' + SP + '$G$5:$G$404)*ISNUMBER(' + SP + '$H$5:$H$404),' + SP + '$H$5:$H$404-' + SP + '$G$5:$G$404))', t: 'm' },
+        { k: 'jmlPisau', h: 'Jumlah setting pisau', f: 'IF(' + U + 'K{r}="","",COUNTIFS(' + SP + '$I$5:$I$404,' + U + 'K{r},' + SP + '$E$5:$E$404,' + U + 'E{r}))' },
+        { k: 'lain', h: 'Lain lain (jeda dikurangi setting pisau)', f: 'IF(AND(ISNUMBER(H{r}),ISNUMBER(I{r})),H{r}-I{r},"")', t: 'm' },
+        { k: 'idBatch', h: 'ID Batch', f: ada(U, 'K') },
+        { k: 'id', h: 'ID P/N', f: ada(U, 'L') }
+      ]
+    }
+  };
+})();
+/*/RINCIAN*/
+/* Isi sheet. Baris 1 dan 2 keterangan, baris 4 judul kolom, data mulai baris 5 seperti template.
+   Tipe kolom: d tanggal, t jam, n angka, selain itu teks. Gaya: 1 judul, 2 tanggal, 3 jam, 4 jam kuning, 5 durasi */
+function xSheet(o){const ty=o.ty||{},wide=o.wide||{};const cell=(r,j,v,man)=>{const ref=xcol(j)+r,k=ty[j];if(v===''||v==null)return'';
 if(k==='d')return'<c r="'+ref+'" s="2"><v>'+xDay(v)+'</v></c>';
 if(k==='t')return'<c r="'+ref+'" s="'+(man?4:3)+'"><v>'+xTime(v)+'</v></c>';
 if(k==='n'){const n=Number(String(v).replace(',','.'));if(String(v).trim()!==''&&!isNaN(n))return'<c r="'+ref+'"><v>'+n+'</v></c>'}
 return'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'};
-let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+
-head.map((h,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+(wide[j]||Math.max(10,Math.min(24,String(h).length+2)))+'" customWidth="1"/>').join('')+'</cols><sheetData>'+
-'<row r="1">'+head.map((h,j)=>'<c r="'+xcol(j)+'1" s="1" t="inlineStr"><is><t>'+xe(h)+'</t></is></c>').join('')+'</row>'+
-rows.map((o,i)=>'<row r="'+(i+2)+'">'+o.values.map((v,j)=>cell(i+2,j,v,(o.manual||[]).includes(j))).join('')+'</row>').join('')+'</sheetData></worksheet>';return x}
+const txt=(r,v)=>'<row r="'+r+'"><c r="A'+r+'" t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c></row>';
+let rows=(o.top||[]).map((v,i)=>txt(i+1,v)).join('')+'<row r="4">'+o.head.map((h,j)=>'<c r="'+xcol(j)+'4" s="1" t="inlineStr"><is><t>'+xe(h)+'</t></is></c>').join('')+'</row>';
+if(o.form){for(let i=0;i<o.n;i++){const r=5+i;rows+='<row r="'+r+'">'+o.form.map((c,j)=>'<c r="'+xcol(j)+r+'"'+(c.t==='d'?' s="2"':c.t==='m'?' s="5"':'')+'><f>'+xe(c.f.replace(/\{r\}/g,r).replace(/\{p\}/g,r-1))+'</f></c>').join('')+'</row>'}}
+else rows+=o.rows.map((x,i)=>'<row r="'+(i+5)+'">'+x.values.map((v,j)=>cell(i+5,j,v,(x.manual||[]).includes(j))).join('')+'</row>').join('');
+return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="4" topLeftCell="A5" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+
+o.head.map((h,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+(wide[j]||Math.max(10,Math.min(24,String(h).length+2)))+'" customWidth="1"/>').join('')+'</cols><sheetData>'+rows+'</sheetData></worksheet>'}
 function xlsxBlob(s){const tB={0:'n',1:'d',5:'n',6:'n',28:'n'};for(let j=8;j<=26;j++)tB[j]='t';
-const sh=[['Input Data',xSheet(HEAD,sheetRows(s),tB,{27:40})],
-['Ukuran PN',xSheet(['Tanggal','Line','Tipe','Batch','P/N ke','Tebal','Lebar','Proses','Mulai','Selesai'],sizeRows(s),{0:'d',3:'n',4:'n',5:'n',6:'n',8:'t',9:'t'},{})],
-['Setting Pisau',xSheet(['Tanggal','Line','Tipe','Batch','Untuk P/N ke','Ukuran','Mulai','Selesai'],knifeRows(s),{0:'d',3:'n',4:'n',6:'t',7:'t'},{})],
-['Keterangan','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="50" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" s="4" t="inlineStr"><is><t>Jam diisi manual</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>'+xe('Pengamatan '+(s.date||'')+', '+(s.line||'')+', diunduh dari aplikasi versi '+VER)+'</t></is></c></row></sheetData></worksheet>']];
+const sb=sheetRows(s),su=sizeRows(s),sk=knifeRows(s),RD=RINCIAN.durasi,RP=RINCIAN.pn,ww=c=>Object.fromEntries(c.map((x,j)=>[j,x.t==='m'?16:x.k==='id'||x.k==='idBatch'?30:11]));
+const sh=[['Input Data',xSheet({top:['Pengamatan '+(s.date||'')+', '+(s.line||'')+', diunduh dari aplikasi versi '+VER,'Sel jam berwarna kuning terang berarti diisi manual. Durasi ada di sheet Rincian Durasi dan Rincian PN, nomor barisnya sama.'],head:[...HEAD,'ID Batch'],rows:sb.map(x=>({values:[...x.values,x.key],manual:x.manual})),ty:tB,wide:{27:40,29:30}})],
+['Ukuran PN',xSheet({head:['Tanggal','Line','Tipe','Batch','P/N ke','Tebal (mm)','Lebar (mm)','Proses','Mulai','Selesai','ID Batch','ID P/N'],rows:su.map(x=>({values:[...x.values,x.batchKey,x.key],manual:x.manual})),ty:{0:'d',3:'n',4:'n',5:'n',6:'n',8:'t',9:'t'},wide:{10:30,11:30}})],
+['Setting Pisau',xSheet({head:['Tanggal','Line','Tipe','Batch','Untuk P/N ke','Ukuran','Mulai','Selesai','ID Batch','ID Setting'],rows:sk.map(x=>({values:[...x.values,x.batchKey,x.key]})),ty:{0:'d',3:'n',4:'n',6:'t',7:'t'},wide:{8:30,9:30}})],
+[RD.sheet,xSheet({top:[RD.catatan],head:RD.kolom.map(c=>c.h),form:RD.kolom,n:sb.length,wide:ww(RD.kolom)})],
+[RP.sheet,xSheet({top:[RP.catatan],head:RP.kolom.map(c=>c.h),form:RP.kolom,n:su.length,wide:ww(RP.kolom)})]];
 const NS='http://schemas.openxmlformats.org/';
 return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="'+NS+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sh.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'],
 ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+NS+'package/2006/relationships"><Relationship Id="rId1" Type="'+NS+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
-['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="'+NS+'spreadsheetml/2006/main" xmlns:r="'+NS+'officeDocument/2006/relationships"><sheets>'+sh.map((x,i)=>'<sheet name="'+x[0]+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'],
+['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="'+NS+'spreadsheetml/2006/main" xmlns:r="'+NS+'officeDocument/2006/relationships"><sheets>'+sh.map((x,i)=>'<sheet name="'+x[0]+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
 ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+NS+'package/2006/relationships">'+sh.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+NS+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId99" Type="'+NS+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="'+NS+'spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE066"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="'+NS+'spreadsheetml/2006/main"><numFmts count="3"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/><numFmt numFmtId="166" formatCode="[m]:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE066"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="6"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
 ...sh.map((x,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',x[1]])])}
 function xlsxDownload(s){if(!s)return;if(isEmpty(s)){msg('Pengamatan ini belum ada isinya.');return}
 const name=('time study '+(s.date||'')+' '+(s.line||'')).replace(/[^\w .]/g,' ').replace(/\s+/g,' ').trim()+'.xlsx';
-try{const u=URL.createObjectURL(xlsxBlob(s));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('File Excel diunduh. Jam berwarna kuning berarti diisi manual.')}catch(e){msg('Gagal membuat file Excel.')}}
+try{const u=URL.createObjectURL(xlsxBlob(s));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('File Excel diunduh. Jam kuning terang berarti diisi manual, durasi ada di sheet Rincian Durasi.')}catch(e){msg('Gagal membuat file Excel.')}}
 
 /* riwayat */
 let histOpen=null;

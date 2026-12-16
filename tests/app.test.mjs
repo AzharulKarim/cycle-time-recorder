@@ -229,7 +229,11 @@ test('Transfer Selesai opsional muncul di bar bawah setelah Conveyor', async () 
   assert.equal((await page.innerText('#nx')).split(', ')[1], 'Masuk Open Mill', 'yang disorot tetap Masuk Open Mill');
   await page.click('#b-tsel');
   assert.ok(!(await page.isVisible('#b-tsel')));
-  assert.ok((await page.locator('.tile span').allInnerTexts()).includes('Transfer'));
+  await page.click('#b-next');
+  assert.ok((await page.locator('.tile span').allInnerTexts()).includes('Transfer'), 'total Transfer muncul setelah Masuk Open Mill');
+  await page.click('[data-tid=tr]');
+  const det = await page.innerText('.tdet');
+  assert.ok(det.includes('Karet nyangkut') && det.includes('Transfer'));
   const groups = await page.locator('[data-a=grp] span:first-child').allInnerTexts();
   assert.deepEqual(groups.map(g => g.replace(/^[▸▾] /, '')), ['Kneader', 'Open Mill', 'Callender', 'Packing']);
 });
@@ -266,9 +270,24 @@ test('riwayat: tombol baru muncul setelah pengamatan dipencet, lalu unduh Excel'
   const buf = fs.readFileSync(await dl.path());
   assert.equal(buf.readUInt32LE(0), 0x04034b50, 'file zip');
   const txt = buf.toString('utf8');
-  for (const n of ['Input Data', 'Ukuran PN', 'Setting Pisau']) assert.ok(txt.includes('name="' + n + '"'));
-  assert.match(txt, /<c r="J2" s="4">/, 'Loading manual berwarna kuning');
-  assert.match(txt, /<c r="K2" s="3">/, 'Start Timer Kneader dipencet biasa, tanpa warna');
+  for (const n of ['Input Data', 'Ukuran PN', 'Setting Pisau', 'Rincian Durasi', 'Rincian PN']) assert.ok(txt.includes('name="' + n + '"'));
+  assert.match(txt, /<c r="J5" s="4">/, 'Loading manual berwarna kuning');
+  assert.match(txt, /<c r="K5" s="3">/, 'Start Timer Kneader dipencet biasa, tanpa warna');
+  assert.match(txt, /<c r="AD5" t="inlineStr"><is><t xml:space="preserve">[^<]+:[^<]+<\/t>/, 'ID Batch di kolom AD');
+  assert.match(txt, /<c r="I5" s="5"><f>IF\(AND\(ISNUMBER\('Input Data'!J5\),ISNUMBER\('Input Data'!K5\)\),'Input Data'!K5-'Input Data'!J5,&quot;&quot;\)<\/f>/, 'rumus Loading di Rincian Durasi');
+  assert.match(txt, /fullCalcOnLoad="1"/);
   await page.click('[data-h=tog]');
   assert.equal(await page.locator('[data-h=xlsx]').count(), 0, 'tertutup lagi');
+});
+
+test('kotak ringkasan bisa dipencet untuk melihat rincian', async () => {
+  await observation('Line 1', 'R');
+  for (let i = 0; i < 4; i++) await page.click('#b-next');
+  assert.equal(await page.locator('.tdet').count(), 0);
+  await page.click('[data-tid=kn]');
+  const t = await page.innerText('.tdet');
+  assert.match(t, /Rincian Kneader/);
+  for (const x of ['Loading', 'Proses kneader', 'Keluarin karet']) assert.ok(t.includes(x), x);
+  await page.click('[data-tid=kn]');
+  assert.equal(await page.locator('.tdet').count(), 0, 'tertutup lagi');
 });
