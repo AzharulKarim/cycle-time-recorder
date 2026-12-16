@@ -140,6 +140,12 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 .card{border:1px solid var(--line);border-radius:14px;padding:14px;margin-bottom:16px}
 .card h2{font:700 20px/1.2 "Space Grotesk",sans-serif;margin:0 0 4px}
 .card p{margin:0 0 10px;color:var(--mut);font-size:14px}
+.hcard{padding:0;overflow:hidden}.hcard.open{border-color:var(--mut)}
+.htog{display:flex;gap:10px;align-items:flex-start;width:100%;text-align:left;background:none;border:0;border-radius:0;padding:14px;min-height:44px;font:inherit;color:inherit;cursor:pointer}
+.htog>div{flex:1;min-width:0}.htog p{margin:0}.htog .chev{font-size:14px;color:var(--mut);padding-top:4px;transition:transform .16s}
+.hcard.open .chev{transform:rotate(90deg)}
+.hcard .acts{margin:0;padding:0 14px 14px}
+.xl{display:inline-flex;align-items:center;justify-content:center;gap:6px}.xl svg{flex:none}
 .res{margin-top:12px;background:var(--zone);border-radius:10px;padding:10px 12px}
 .big{font:700 clamp(28px,8vw,40px)/1.1 "Space Grotesk",sans-serif;font-variant-numeric:tabular-nums}
 textarea{min-height:140px;font-family:"Space Grotesk",monospace}
@@ -284,7 +290,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.9.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.10.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -337,6 +343,7 @@ out.push({key:p.k,p,pn:0})}return out}
 const ent=(b,k)=>{if(b.t[k])return b.t[k];const m=k.match(/^(\w+)#(\d+)$/);if(!m)return null;const n=pnN(b),[S0,E0]=perSet(b);
 if((m[1]===S0&&m[2]==='1')||(m[1]===E0&&+m[2]===n))return b.t[m[1]]||null;return null};
 const T=(b,k)=>{const [S0,E0]=perSet(b);if(k===S0)k=S0+'#1';else if(k===E0)k=E0+'#'+pnN(b);const e=ent(b,k);return e&&e.t};
+const M=(b,k)=>{const [S0,E0]=perSet(b);if(k===S0)k=S0+'#1';else if(k===E0)k=E0+'#'+pnN(b);const e=ent(b,k);return !!(e&&e.t&&e.m)};
 const seq=b=>pts(b).filter(x=>!x.p.free);
 function nextKey(b){const q=seq(b);let last=-1;q.forEach((x,i)=>{if(T(b,x.key))last=i});for(let i=last+1;i<q.length;i++)if(!q[i].p.opt)return q[i].key;return null}
 const ptName=(b,k)=>{const x=pts(b).find(y=>y.key===k);return x?x.p.n+(x.pn&&pnN(b)>1?' P/N '+x.pn:''):k};
@@ -449,7 +456,7 @@ $('#b-new').addEventListener('click',()=>{fromHist=false;newSession();render();m
 const HEAD=['No','Tanggal','Sesi','Line','Tipe','kg/batch','Jumlah P/N','Ukuran',...P.map(p=>p.n),'Catatan','Jumlah Setting Pisau'];
 function table(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push(Array(HEAD.length).fill(''));out.push(row(s,b,i))});return out}
 function row(s,b,i){{const notes=[];if(b.skip&&i>0)notes.push('Ada batch terlewat sebelum ini');if(s.line==='Line 3'&&b.cal===false)notes.push('Tanpa callender (injection)');if(b.note)notes.push(b.note);
-for(const x of pts(b)){const e=ent(b,x.key),nm=ptName(b,x.key);if(!e)continue;if(e.m&&e.t)notes.push(nm+' diisi manual');if(e.n)notes.push(nm+(e.t?', '+hms(e.t):'')+': '+e.n)}
+for(const x of pts(b)){const e=ent(b,x.key),nm=ptName(b,x.key);if(!e)continue;if(e.n)notes.push(nm+(e.t?', '+hms(e.t):'')+': '+e.n)}
 return[i+1,bDate(s,b),b.sesi,s.line,b.tipe,b.kg,b.pn,szText(b),...P.map(p=>T(b,p.k)?hms(T(b,p.k)):''),notes.join('; '),spDone(b).length]}}
 const tsv=rows=>rows.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('Gagal menyalin di perangkat ini.')}}
@@ -460,14 +467,60 @@ const name=('time study '+(s.date||'')+' '+(s.line||'')).replace(/[^\w .]/g,' ')
 try{const u=URL.createObjectURL(new Blob([t],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('CSV diunduh.')}catch(e){msg('Unduhan gagal. Pakai Salin data ke Excel.')}});
 let lock=null;$('#wake').addEventListener('change',async e=>{try{if(e.target.checked){lock=await navigator.wakeLock.request('screen');msg('Layar dijaga tetap nyala.')}else{await lock?.release();lock=null}}catch(err){e.target.checked=false;msg('Perangkat ini tidak mengizinkan, atur lewat pengaturan layar HP.')}});
 
+/* file Excel per pengamatan, dibuat langsung di HP tanpa internet */
+const crcT=(()=>{const t=new Uint32Array(256);for(let n=0;n<256;n++){let c=n;for(let k=0;k<8;k++)c=c&1?0xEDB88320^(c>>>1):c>>>1;t[n]=c>>>0}return t})();
+const crc32=u=>{let c=0xFFFFFFFF;for(let i=0;i<u.length;i++)c=crcT[(c^u[i])&255]^(c>>>8);return(c^0xFFFFFFFF)>>>0};
+function zip(files){const te=new TextEncoder(),parts=[],cd=[];let off=0;
+for(const[n,txt]of files){const nm=te.encode(n),d=te.encode(txt),c=crc32(d),h=new DataView(new ArrayBuffer(30));
+h.setUint32(0,0x04034b50,true);h.setUint16(4,20,true);h.setUint32(14,c,true);h.setUint32(18,d.length,true);h.setUint32(22,d.length,true);h.setUint16(26,nm.length,true);
+parts.push(new Uint8Array(h.buffer),nm,d);const e=new DataView(new ArrayBuffer(46));
+e.setUint32(0,0x02014b50,true);e.setUint16(4,20,true);e.setUint16(6,20,true);e.setUint32(16,c,true);e.setUint32(20,d.length,true);e.setUint32(24,d.length,true);e.setUint16(28,nm.length,true);e.setUint32(42,off,true);
+cd.push(new Uint8Array(e.buffer),nm);off+=30+nm.length+d.length}
+const cdl=cd.reduce((a,x)=>a+x.length,0),z=new DataView(new ArrayBuffer(22));
+z.setUint32(0,0x06054b50,true);z.setUint16(8,files.length,true);z.setUint16(10,files.length,true);z.setUint32(12,cdl,true);z.setUint32(16,off,true);
+return new Blob([...parts,...cd,new Uint8Array(z.buffer)],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})}
+const xe=v=>String(v).replace(/[\x00-\x08\x0b\x0c\x0e-\x1f]/g,'').replace(/[&<>"]/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
+const xcol=j=>{let s='';j++;while(j){const m=(j-1)%26;s=String.fromCharCode(65+m)+s;j=(j-m-1)/26}return s};
+const xDay=x=>{const p=String(x).split('-').map(Number);return Date.UTC(p[0],p[1]-1,p[2])/864e5+25569};
+const xTime=x=>{const p=String(x).split(':').map(Number);return(p[0]*3600+p[1]*60+(p[2]||0))/86400};
+/* tipe kolom: d tanggal, t jam, n angka, selain itu teks. Gaya: 1 judul, 2 tanggal, 3 jam, 4 jam kuning */
+function xSheet(head,rows,ty,wide){const cell=(r,j,v,man)=>{const ref=xcol(j)+r,k=ty[j];if(v===''||v==null)return'';
+if(k==='d')return'<c r="'+ref+'" s="2"><v>'+xDay(v)+'</v></c>';
+if(k==='t')return'<c r="'+ref+'" s="'+(man?4:3)+'"><v>'+xTime(v)+'</v></c>';
+if(k==='n'){const n=Number(String(v).replace(',','.'));if(String(v).trim()!==''&&!isNaN(n))return'<c r="'+ref+'"><v>'+n+'</v></c>'}
+return'<c r="'+ref+'" t="inlineStr"><is><t xml:space="preserve">'+xe(v)+'</t></is></c>'};
+let x='<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetViews><sheetView workbookViewId="0"><pane ySplit="1" topLeftCell="A2" activePane="bottomLeft" state="frozen"/></sheetView></sheetViews><cols>'+
+head.map((h,j)=>'<col min="'+(j+1)+'" max="'+(j+1)+'" width="'+(wide[j]||Math.max(10,Math.min(24,String(h).length+2)))+'" customWidth="1"/>').join('')+'</cols><sheetData>'+
+'<row r="1">'+head.map((h,j)=>'<c r="'+xcol(j)+'1" s="1" t="inlineStr"><is><t>'+xe(h)+'</t></is></c>').join('')+'</row>'+
+rows.map((o,i)=>'<row r="'+(i+2)+'">'+o.values.map((v,j)=>cell(i+2,j,v,(o.manual||[]).includes(j))).join('')+'</row>').join('')+'</sheetData></worksheet>';return x}
+function xlsxBlob(s){const tB={0:'n',1:'d',5:'n',6:'n',28:'n'};for(let j=8;j<=26;j++)tB[j]='t';
+const sh=[['Input Data',xSheet(HEAD,sheetRows(s),tB,{27:40})],
+['Ukuran PN',xSheet(['Tanggal','Line','Tipe','Batch','P/N ke','Tebal','Lebar','Proses','Mulai','Selesai'],sizeRows(s),{0:'d',3:'n',4:'n',5:'n',6:'n',8:'t',9:'t'},{})],
+['Setting Pisau',xSheet(['Tanggal','Line','Tipe','Batch','Untuk P/N ke','Ukuran','Mulai','Selesai'],knifeRows(s),{0:'d',3:'n',4:'n',6:'t',7:'t'},{})],
+['Keterangan','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><cols><col min="1" max="1" width="50" customWidth="1"/></cols><sheetData><row r="1"><c r="A1" s="4" t="inlineStr"><is><t>Jam diisi manual</t></is></c></row><row r="2"><c r="A2" t="inlineStr"><is><t>'+xe('Pengamatan '+(s.date||'')+', '+(s.line||'')+', diunduh dari aplikasi versi '+VER)+'</t></is></c></row></sheetData></worksheet>']];
+const NS='http://schemas.openxmlformats.org/';
+return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Types xmlns="'+NS+'package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>'+sh.map((_,i)=>'<Override PartName="/xl/worksheets/sheet'+(i+1)+'.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>').join('')+'</Types>'],
+['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+NS+'package/2006/relationships"><Relationship Id="rId1" Type="'+NS+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
+['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="'+NS+'spreadsheetml/2006/main" xmlns:r="'+NS+'officeDocument/2006/relationships"><sheets>'+sh.map((x,i)=>'<sheet name="'+x[0]+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets></workbook>'],
+['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+NS+'package/2006/relationships">'+sh.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+NS+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId99" Type="'+NS+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
+['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="'+NS+'spreadsheetml/2006/main"><numFmts count="2"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/></numFmts><fonts count="2"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font></fonts><fills count="4"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE066"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="1"><border><left/><right/><top/><bottom/><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="5"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles></styleSheet>'],
+...sh.map((x,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',x[1]])])}
+function xlsxDownload(s){if(!s)return;if(isEmpty(s)){msg('Pengamatan ini belum ada isinya.');return}
+const name=('time study '+(s.date||'')+' '+(s.line||'')).replace(/[^\w .]/g,' ').replace(/\s+/g,' ').trim()+'.xlsx';
+try{const u=URL.createObjectURL(xlsxBlob(s));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('File Excel diunduh. Jam berwarna kuning berarti diisi manual.')}catch(e){msg('Gagal membuat file Excel.')}}
+
 /* riwayat */
-function renderHist(){const a=Object.values(S).sort((x,y)=>y.updated-x.updated);
-$('#hist').innerHTML=a.length?a.map(s=>{const tipe=[...new Set(s.batches.map(b=>b.tipe).filter(Boolean))].join(', ');
-return '<div class="card" data-s="'+s.id+'"><h2>'+esc(s.date||'')+', '+(s.proc==='mb'?'Masterbatch':'Compound '+esc(s.line||''))+(s.id===cur?' <span class="muted" style="font-size:14px">sedang dibuka</span>':'')+'</h2><p>'+s.batches.length+' batch'+(tipe?', '+esc(tipe):'')+'. '+(!cfg.url?'Belum ada sambungan Sheets':dirty(s)?'Belum terkirim ke Sheets':'Terkirim ke Sheets '+hms(s.synced))+'</p>'+
-'<div class="acts" style="margin:0"><button class="pri" data-h="open">Buka</button><button class="danger" data-h="del">Hapus</button></div></div>'}).join(''):'<p class="muted">Belum ada pengamatan.</p>';
+let histOpen=null;
+const XLI='<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><rect x="1" y="1" width="14" height="14" rx="3" fill="#1d7044"/><path d="M5 4.5l6 7M11 4.5l-6 7" stroke="#fff" stroke-width="1.8" stroke-linecap="round"/></svg>';
+function renderHist(){const a=Object.values(S).sort((x,y)=>y.updated-x.updated);if(histOpen&&!S[histOpen])histOpen=null;
+$('#hist').innerHTML=a.length?a.map(s=>{const tipe=[...new Set(s.batches.map(b=>b.tipe).filter(Boolean))].join(', '),op=s.id===histOpen;
+return '<div class="card hcard'+(op?' open':'')+'" data-s="'+s.id+'"><button class="htog" data-h="tog" aria-expanded="'+op+'"><div><h2>'+esc(s.date||'')+', '+(s.proc==='mb'?'Masterbatch':'Compound '+esc(s.line||''))+(s.id===cur?' <span class="muted" style="font-size:14px">sedang dibuka</span>':'')+'</h2><p>'+s.batches.length+' batch'+(tipe?', '+esc(tipe):'')+'. '+(!cfg.url?'Belum ada sambungan Sheets':dirty(s)?'Belum terkirim ke Sheets':'Terkirim ke Sheets '+hms(s.synced))+'</p></div><span class="chev" aria-hidden="true">▸</span></button>'+
+(op?'<div class="acts"><button class="pri" data-h="open">Buka</button><button class="xl" data-h="xlsx">'+XLI+'Unduh Excel</button><button class="danger" data-h="del">Hapus</button></div>':'')+'</div>'}).join(''):'<p class="muted">Belum ada pengamatan.</p>';
 }
 $('#hist').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;const id=b.closest('[data-s]').dataset.s;
+if(b.dataset.h==='tog'){histOpen=histOpen===id?null:id;renderHist();return}
 if(b.dataset.h==='open'){cur=id;fromHist=true;persist();render();tab('catat');return}
+if(b.dataset.h==='xlsx'){xlsxDownload(S[id]);return}
 if(!b.classList.contains('arm')){b.classList.add('arm');b.textContent='Yakin? Pencet lagi';return}
 if(S[id]&&(S[id].sent||S[id].synced||S[id].tried)){dels.push(id);try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}delete S[id];if(cur===id)cur=null;persist();schedule();if(!cur)ses();render();renderHist()});
 
@@ -525,8 +578,10 @@ if(saveErr)t='Gagal simpan di HP';$('#sync').textContent=t}
 function schedule(ms=4000){setStatus();clearTimeout(timer);if(cfg.url)timer=setTimeout(syncAll,ms)}
 const spDone=b=>(b.sp||[]).filter(x=>x.z&&x.pn<=pnN(b));
 function knifeRows(s){const out=[];s.batches.forEach((b,i)=>spDone(b).forEach(x=>{const z=szArr(b)[x.pn-1];out.push({key:s.id+':'+b.id+':sp'+x.id,batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,x.pn,z&&(z.t||z.l)?(z.t||'?')+'x'+(z.l||'?'):'',hms(x.a),hms(x.z)]})}));return out}
-function sizeRows(s){const out=[];s.batches.forEach((b,i)=>{const[S0,E0]=perSet(b),pr=useCal(b)?'Callender':'Sleeting';szArr(b).forEach((z,k)=>{const a=T(b,S0+'#'+(k+1)),c=T(b,E0+'#'+(k+1));if(z.t||z.l||a||c)out.push({key:s.id+':'+b.id+':pn'+(k+1),batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,k+1,z.t,z.l,pr,a?hms(a):'',c?hms(c):'']})})});return out}
-function sheetRows(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push({key:s.id+':gap:'+b.id,values:Array(HEAD.length).fill('')});out.push({key:s.id+':'+b.id,values:row(s,b,i)})});return out}
+function sizeRows(s){const out=[];s.batches.forEach((b,i)=>{const[S0,E0]=perSet(b),pr=useCal(b)?'Callender':'Sleeting';szArr(b).forEach((z,k)=>{const a=T(b,S0+'#'+(k+1)),c=T(b,E0+'#'+(k+1));if(z.t||z.l||a||c)out.push({key:s.id+':'+b.id+':pn'+(k+1),batchKey:s.id+':'+b.id,values:[bDate(s,b),s.line,b.tipe,i+1,k+1,z.t,z.l,pr,a?hms(a):'',c?hms(c):''],manual:[M(b,S0+'#'+(k+1))?8:-1,M(b,E0+'#'+(k+1))?9:-1].filter(j=>j>=0)})})});return out}
+/* kolom jam yang diisi manual, ditandai kuning di Sheet dan di file Excel */
+const manCols=b=>P.map((p,j)=>M(b,p.k)?8+j:-1).filter(j=>j>=0);
+function sheetRows(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push({key:s.id+':gap:'+b.id,values:Array(HEAD.length).fill(''),manual:[]});out.push({key:s.id+':'+b.id,values:row(s,b,i),manual:manCols(b)})});return out}
 async function call(body){const ac=new AbortController(),to=setTimeout(()=>ac.abort(),20000);let r;try{r=await fetch(cfg.url,{method:'POST',headers:{'Content-Type':'text/plain;charset=utf-8'},body:JSON.stringify(Object.assign({secret:cfg.secret},body)),signal:ac.signal})}catch(e){const er=new Error(e&&e.name==='AbortError'?'Waktu habis (lebih dari 20 detik), dicoba lagi nanti':(e.message||'Gagal'));er.net=true;throw er}finally{clearTimeout(to)}const j=await r.json();if(!j.ok)throw new Error(j.error||'Gagal');return j}
 /* Kirim satu per satu. Gagal karena server (misal sheet penuh) tidak menahan pengamatan lain.
    Gagal karena jaringan menghentikan putaran ini, karena yang lain pasti gagal juga. */

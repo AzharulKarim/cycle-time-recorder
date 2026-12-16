@@ -2,6 +2,7 @@
 import { test, before, after, beforeEach, afterEach } from 'node:test';
 import assert from 'node:assert/strict';
 import { chromium } from 'playwright';
+import fs from 'node:fs';
 import { startStatic, startMock } from './helpers.mjs';
 
 let app, mock, browser, ctx, page;
@@ -91,6 +92,7 @@ test('salinan Excel punya kolom sesuai template', async () => {
   await observation('Line 1', 'A');
   await page.click('#b-next');
   await page.click('[data-tab=riwayat]');
+  await page.click('[data-h=tog]');
   await page.click('[data-h=open]');
   await page.click('#b-copyh');
   const [head] = (await page.evaluate(() => navigator.clipboard.readText())).split('\n');
@@ -114,6 +116,7 @@ test('pengamatan yang balasan kirimnya hilang tetap dihapus dari Sheet', { timeo
   await page.click('#b-next');
   assert.ok(await until(() => mock.log.some(x => x.tipe === 'HANTU')));
   await page.click('[data-tab=riwayat]');
+  await page.click('[data-h=tog]');
   await page.click('[data-h=del]');
   await page.click('[data-h=del]');
   assert.equal(await deleted(), 1, 'perintah hapus masuk antrean');
@@ -229,4 +232,43 @@ test('Transfer Selesai opsional muncul di bar bawah setelah Conveyor', async () 
   assert.ok((await page.locator('.tile span').allInnerTexts()).includes('Transfer'));
   const groups = await page.locator('[data-a=grp] span:first-child').allInnerTexts();
   assert.deepEqual(groups.map(g => g.replace(/^[▸▾] /, '')), ['Kneader', 'Open Mill', 'Callender', 'Packing']);
+});
+
+async function manualLoading(jam) {
+  await page.click('.pt[data-k=load] [data-a=more]');
+  await page.fill('.pt[data-k=load] [data-a=man]', jam);
+  await page.click('.pt[data-k=load] [data-a=mansave]');
+}
+
+test('jam manual tidak masuk Catatan, dikirim sebagai tanda kolom kuning', async () => {
+  await connect();
+  await observation('Line 1', 'MAN');
+  await page.click('#b-next');
+  await manualLoading('08:39:32');
+  assert.ok(await until(() => mock.log.some(x => x.action === 'upsert' && x.body.rows.at(-1).manual.length)));
+  const r = mock.log.filter(x => x.action === 'upsert').at(-1).body.rows.at(-1);
+  assert.deepEqual(r.manual, [9], 'kolom J (Loading)');
+  assert.equal(r.values[9], '08:39:32');
+  assert.doesNotMatch(r.values[27], /manual/i);
+});
+
+test('riwayat: tombol baru muncul setelah pengamatan dipencet, lalu unduh Excel', async () => {
+  await observation('Line 1', 'XL');
+  await page.click('#b-next');
+  await page.click('#b-next');
+  await manualLoading('08:39:32');
+  await page.click('[data-tab=riwayat]');
+  assert.equal(await page.locator('[data-h=xlsx]').count(), 0, 'tertutup dulu');
+  await page.click('[data-h=tog]');
+  assert.ok(await page.isVisible('[data-h=xlsx]'));
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-h=xlsx]')]);
+  assert.match(dl.suggestedFilename(), /\.xlsx$/);
+  const buf = fs.readFileSync(await dl.path());
+  assert.equal(buf.readUInt32LE(0), 0x04034b50, 'file zip');
+  const txt = buf.toString('utf8');
+  for (const n of ['Input Data', 'Ukuran PN', 'Setting Pisau']) assert.ok(txt.includes('name="' + n + '"'));
+  assert.match(txt, /<c r="J2" s="4">/, 'Loading manual berwarna kuning');
+  assert.match(txt, /<c r="K2" s="3">/, 'Start Timer Kneader dipencet biasa, tanpa warna');
+  await page.click('[data-h=tog]');
+  assert.equal(await page.locator('[data-h=xlsx]').count(), 0, 'tertutup lagi');
 });

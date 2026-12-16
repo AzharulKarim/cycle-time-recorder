@@ -64,9 +64,10 @@ function listen(server) {
 export function mockSheet(rows, cols, formulaCol, lastFormulaRow) {
   const V = [...Array(rows + 1)].map(() => Array(cols + 1).fill(''));
   const F = [...Array(rows + 1)].map(() => Array(cols + 1).fill(''));
+  const BG = [...Array(rows + 1)].map(() => Array(cols + 1).fill('#ffffff'));
   for (let r = 5; r <= lastFormulaRow; r++) F[r][formulaCol] = '=rumus';
   return {
-    V,
+    V, BG,
     getMaxRows: () => rows,
     getLastRow: () => lastFormulaRow,
     getRange: (r, c, nr = 1, nc = 1) => ({
@@ -79,7 +80,9 @@ export function mockSheet(rows, cols, formulaCol, lastFormulaRow) {
       clearContent: () => { for (let i = 0; i < nr; i++) for (let j = 0; j < nc; j++) V[r + i][c + j] = ''; },
       getValue: () => V[r][c],
       setValue: x => { V[r][c] = x; },
-      setNumberFormat: () => {}
+      setNumberFormat: () => {},
+      getBackgrounds: () => [...Array(nr)].map((_, i) => BG[r + i].slice(c, c + nc)),
+      setBackgrounds: v => v.forEach((row, i) => row.forEach((x, j) => { BG[r + i][c + j] = x === null ? '#ffffff' : x; }))
     })
   };
 }

@@ -82,3 +82,22 @@ test('sheet penuh ditolak tanpa menulis apa pun', () => {
   assert.match(r.error, /penuh/);
   assert.equal(ids(B, ID_B).filter(Boolean).length, 0);
 });
+
+test('jam manual diberi kuning, kuning hilang saat diganti, warna lain tidak disentuh', () => {
+  const { B, U, post } = setup();
+  const kuning = '#ffe066';
+  B.BG[6][11] = '#ff0000';
+  const row = { ...batchRow('A', 0), manual: [8] };
+  const size = { key: 'A:b0:pn1', batchKey: 'A:b0', values: ['2026-12-14', 'Line 3', 'TN', 1, 1, '4', '400', 'Callender', '08:00:00', '08:01:00'], manual: [9] };
+  assert.equal(post({ action: 'upsert', sid: 'A', rows: [row], sizes: [size], knives: [] }).ok, true);
+  assert.equal(B.BG[6][9], kuning, 'Input Data kolom I');
+  assert.equal(B.BG[6][10], '#ffffff');
+  assert.equal(U.BG[5][10], kuning, 'Ukuran PN kolom J');
+  post({ action: 'upsert', sid: 'A', rows: [batchRow('A', 0)], sizes: [], knives: [] });
+  assert.equal(B.BG[6][9], '#ffffff', 'kuning dibersihkan');
+  assert.equal(U.BG[5][10], '#ffffff', 'baris ukuran yang hilang ikut bersih');
+  assert.equal(B.BG[6][11], '#ff0000', 'warna lain tetap');
+  post({ action: 'upsert', sid: 'A', rows: [row], sizes: [], knives: [] });
+  post({ action: 'delete', sid: 'A' });
+  assert.equal(B.BG[6][9], '#ffffff', 'hapus pengamatan ikut membersihkan kuning');
+});

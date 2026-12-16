@@ -13,9 +13,13 @@
  * Sheet "Setting Pisau": satu baris per kali setting pisau, kolom A sampai H,
  *   ID Batch di kolom J, ID baris di kolom K. Tanpa baris pemisah.
  * Kolom ID dipakai untuk menimpa blok yang sama saat data dikirim ulang.
+ * Jam yang diisi manual di aplikasi diberi warna kuning (WARNA_MANUAL).
+ * Warna kuning ini dibersihkan lagi kalau jamnya diganti pencetan biasa.
+ * Warna lain di sheet tidak disentuh.
  */
 
 const KODE_RAHASIA = 'GANTI_DENGAN_KODE_RAHASIA_KAMU';
+const WARNA_MANUAL = '#ffe066';
 
 const TUJUAN = {
   batch: { sheet: 'Input Data', barisAwal: 5, jmlKolom: 29, kolomId: 41, kolomRumus: 30, pemisah: true, kolomTanggal: 2 },
@@ -50,8 +54,8 @@ function doPost(e) {
     }
 
     if (d.action === 'upsert') {
-      const batch = (d.rows || []).map(r => ({ id: r.key, nilai: ubahBatch(r.values) }));
-      const ukuran = (d.sizes || []).map(r => ({ id: r.key, idBatch: r.batchKey, nilai: ubahUkuran(r.values) }));
+      const batch = (d.rows || []).map(r => ({ id: r.key, nilai: ubahBatch(r.values), manual: r.manual || [] }));
+      const ukuran = (d.sizes || []).map(r => ({ id: r.key, idBatch: r.batchKey, nilai: ubahUkuran(r.values), manual: r.manual || [] }));
       const pisau = (d.knives || []).map(r => ({ id: r.key, idBatch: r.batchKey, nilai: ubahPisau(r.values) }));
       // Cek muat dulu di kedua sheet sebelum menulis apa pun
       const rB = rencana(shB, TUJUAN.batch, d.sid, batch.length);
@@ -150,7 +154,20 @@ function terisi(isi, i) {
   return isi.ids[i] !== '' || isi.data[i].some(v => v !== '' && v !== null);
 }
 
+// Hanya menghapus warna kuning tanda manual, warna lain dibiarkan
+function bersihkanKuning(sh, r0, n, kol) {
+  const rg = sh.getRange(r0, 1, n, kol);
+  const bg = rg.getBackgrounds();
+  let ubah = false;
+  const baru = bg.map(r => r.map(c => {
+    if (String(c).toLowerCase() === WARNA_MANUAL) { ubah = true; return null; }
+    return c;
+  }));
+  if (ubah) rg.setBackgrounds(baru);
+}
+
 function kosongkanBaris(sh, t, i) {
+  bersihkanKuning(sh, t.barisAwal + i, 1, t.jmlKolom);
   sh.getRange(t.barisAwal + i, 1, 1, t.jmlKolom).clearContent();
   sh.getRange(t.barisAwal + i, t.kolomId).clearContent();
   if (t.kolomIdBatch) sh.getRange(t.barisAwal + i, t.kolomIdBatch).clearContent();
@@ -214,4 +231,19 @@ function tulis(sh, t, sid, r, baris) {
   sh.getRange(r.r0, t.kolomId, r.perlu, 1).setValues(id);
   if (t.kolomIdBatch) sh.getRange(r.r0, t.kolomIdBatch, r.perlu, 1).setValues(idBatch);
   sh.getRange(r.r0, t.kolomTanggal, r.perlu, 1).setNumberFormat('dd/mm/yyyy');
+  // Tandai jam manual dengan kuning, sisa kuning lama di blok ini dibersihkan
+  const awal = t.pemisah ? 1 : 0;
+  const ada = baris.some(b => b.manual && b.manual.length);
+  const rg = sh.getRange(r.r0, 1, r.perlu, t.jmlKolom);
+  const bg = rg.getBackgrounds();
+  let ubah = false;
+  const baru = bg.map((row, i) => row.map((c, j) => {
+    const b = baris[i - awal];
+    const man = !!(b && b.manual && b.manual.indexOf(j) >= 0);
+    const kuning = String(c).toLowerCase() === WARNA_MANUAL;
+    if (man && !kuning) { ubah = true; return WARNA_MANUAL; }
+    if (!man && kuning) { ubah = true; return null; }
+    return c;
+  }));
+  if (ubah || ada) rg.setBackgrounds(baru);
 }
