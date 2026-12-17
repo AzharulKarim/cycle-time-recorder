@@ -5,14 +5,17 @@ import { mockSheet, loadCodeGs } from './helpers.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-// Kolom sesuai template: Input Data isian A..AC, ID Batch di AD. Ukuran PN isian A..J, ID Batch K, ID P/N L.
+// Kolom sesuai template: Input Data isian A..AC, ID Batch di AD. Ukuran PN isian A..M (kg di H), ID Batch N, ID P/N O.
 // Setting Pisau isian A..H, ID Batch I, ID Setting J. Rumus ada di Rincian Durasi (kolom H) dan Rincian PN (kolom G).
-const ID_B = 30, ID_U = 12, ID_P = 10;
+const ID_B = 30, ID_U = 15, ID_P = 10;
 
 function setup(rumusSampai = 25, rincian = true) {
   const B = mockSheet(40, 32, 0, 0);
-  const U = mockSheet(40, 14, 0, 0);
+  const U = mockSheet(40, 17, 0, 0);
   const P = mockSheet(410, 12, 0, 0);
+  B.V[4][30] = 'ID Batch';
+  Object.assign(U.V[4], { 8: 'kg', 14: 'ID Batch', 15: 'ID P/N' });
+  P.V[4][9] = 'ID Batch';
   const sheets = { 'Input Data': B, 'Ukuran PN': U, 'Setting Pisau': P };
   if (rincian) {
     sheets['Rincian Durasi'] = mockSheet(40, 40, 8, rumusSampai);
@@ -95,14 +98,14 @@ test('jam manual diberi kuning, kuning hilang saat diganti, warna lain tidak dis
   const kuning = '#ffe066';
   B.BG[6][11] = '#ff0000';
   const row = { ...batchRow('A', 0), manual: [8] };
-  const size = { key: 'A:b0:pn1', batchKey: 'A:b0', values: ['2026-12-14', 'Line 3', 'TN', 1, 1, '4', '400', 'Callender', '08:00:00', '08:01:00'], manual: [9] };
+  const size = { key: 'A:b0:pn1', batchKey: 'A:b0', values: ['2026-12-14', 'Line 3', 'TN', 1, 1, '4', '400', '25', 'Callender', '', '', '08:00:00', '08:01:00'], manual: [12] };
   assert.equal(post({ action: 'upsert', sid: 'A', rows: [row], sizes: [size], knives: [] }).ok, true);
   assert.equal(B.BG[6][9], kuning, 'Input Data kolom I');
   assert.equal(B.BG[6][10], '#ffffff');
-  assert.equal(U.BG[5][10], kuning, 'Ukuran PN kolom J');
+  assert.equal(U.BG[5][13], kuning, 'Ukuran PN kolom M (Selesai)');
   post({ action: 'upsert', sid: 'A', rows: [batchRow('A', 0)], sizes: [], knives: [] });
   assert.equal(B.BG[6][9], '#fff2cc', 'kuning dikembalikan ke warna sel isian');
-  assert.equal(U.BG[5][10], '#fff2cc', 'baris ukuran yang hilang ikut bersih');
+  assert.equal(U.BG[5][13], '#fff2cc', 'baris ukuran yang hilang ikut bersih');
   assert.equal(B.BG[6][11], '#ff0000', 'warna lain tetap');
   post({ action: 'upsert', sid: 'A', rows: [row], sizes: [], knives: [] });
   post({ action: 'delete', sid: 'A' });
@@ -125,9 +128,9 @@ test('daftar rumus RINCIAN di Code.gs sama persis dengan di aplikasi', () => {
 test('rujukan kolom di dalam RINCIAN menunjuk kolom yang benar', () => {
   const { ctx } = setup();
   const k = (b, x) => vm.runInContext(`kolomRincian('${b}','${x}')`, ctx);
-  assert.equal(k('durasi', 'jarak'), 'AI', 'jarakTipe dan kgPrev memakai AI');
+  assert.equal(k('durasi', 'jarak'), 'AJ', 'jarakTipe dan kgPrev memakai AJ');
   assert.equal(k('durasi', 'kneader'), 'H', 'batas Code.gs kolom 8');
-  assert.deepEqual(['durasi', 'jeda', 'pisau', 'lain', 'idBatch'].map(x => k('pn', x)), ['G', 'H', 'I', 'K', 'L']);
+  assert.deepEqual(['kg', 'durasi', 'jeda', 'pisau', 'lain', 'timbang', 'idBatch'].map(x => k('pn', x)), ['G', 'H', 'I', 'J', 'L', 'M', 'O']);
 });
 
 test('pasangRincian: cek susunan, pindah rumus Hasil, hapus kolom lama, tidak jalan dua kali', () => {
@@ -138,7 +141,7 @@ test('pasangRincian: cek susunan, pindah rumus Hasil, hapus kolom lama, tidak ja
   const urutan = ['Input Data', 'Ukuran PN', 'Setting Pisau', 'Hasil'];
   const sheet = n => ({
     getName: () => n, getIndex: () => urutan.indexOf(n) + 1, getMaxColumns: () => 26, getMaxRows: () => 1000,
-    insertColumnsAfter() {}, insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
+    insertColumnsAfter: (c, m) => ops.push(['sisip', n, 'setelah', c, m]), insertColumnsBefore: (c, m) => ops.push(['sisip', n, 'sebelum', c, m]), insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
     deleteColumns: (c, m) => ops.push(['hapus', n, c, m]),
     getDataRange: () => ({ getFormulas: () => hasil }),
     getRange: (a, c) => { const r = { getValue: () => (isi[n] || {})[a] || '', setValue: v => (ops.push(['isi', n, a, v]), r), setValues: () => r, setFormulas: () => r,
@@ -158,7 +161,56 @@ test('pasangRincian: cek susunan, pindah rumus Hasil, hapus kolom lama, tidak ja
   assert.deepEqual(ops.filter(o => o[0] === 'hapus'), [['hapus', 'Setting Pisau', 9, 1], ['hapus', 'Ukuran PN', 11, 8], ['hapus', 'Input Data', 30, 11]]);
   assert.deepEqual(urutan, ['Input Data', 'Ukuran PN', 'Setting Pisau', 'Rincian Durasi', 'Rincian PN', 'Hasil']);
   const rumus = ops.filter(o => o[0] === 'rumus').map(o => o[4]);
-  assert.deepEqual(rumus, ["=MEDIAN('Rincian Durasi'!$H$5:$H$204)", "=SUMIFS('Rincian Durasi'!$AK$5:$AK$204,'Input Data'!$D$5:$D$204,A21)"]);
+  assert.deepEqual(rumus, ["=MEDIAN('Rincian Durasi'!$H$5:$H$204)", "=SUMIFS('Rincian Durasi'!$AL$5:$AL$204,'Input Data'!$D$5:$D$204,A21)"]);
+  assert.deepEqual(ops.filter(o => o[0] === 'sisip' && o[1] === 'Ukuran PN'), [['sisip', 'Ukuran PN', 'sebelum', 8, 1], ['sisip', 'Ukuran PN', 'setelah', 9, 2]], 'kolom kg dan timbang ikut dipasang');
   assert.ok(ops.some(o => o[0] === 'isi' && o[1] === 'Input Data' && o[2] === 'AD4' && o[3] === 'ID Batch'));
   assert.throws(() => vm.runInContext('pasangRincian()', c), /sudah ada/);
+});
+
+test('menolak menulis kalau susunan kolom belum sesuai (pasangKg belum dijalankan)', () => {
+  const { U, post } = setup();
+  U.V[4][8] = 'Proses';
+  const r = post(upsert('A', 1));
+  assert.equal(r.ok, false);
+  assert.match(r.error, /pasangKg/);
+});
+
+test('kiriman aplikasi lama (10 kolom ukuran) disusun ke kolom baru', () => {
+  const { U, post } = setup();
+  const size = { key: 'A:b0:pn1', batchKey: 'A:b0', values: ['2026-12-14', 'Line 3', 'TN', 1, 1, '4', '400', 'Callender', '08:00:00', '08:01:00'], manual: [9] };
+  assert.equal(post({ action: 'upsert', sid: 'A', rows: [batchRow('A', 0)], sizes: [size], knives: [] }).ok, true);
+  assert.equal(U.V[5][8], '', 'kg kosong');
+  assert.equal(U.V[5][9], 'Callender');
+  assert.ok(Math.abs(U.V[5][12] - 8 / 24) < 1e-9, 'Mulai di kolom L');
+  assert.equal(U.BG[5][13], '#ffe066', 'tanda manual ikut pindah ke kolom M');
+  assert.equal(U.V[5][14], 'A:b0');
+});
+
+test('kg dan jam timbang ditulis ke kolomnya', () => {
+  const { U, post } = setup();
+  const size = { key: 'A:b0:pn2', batchKey: 'A:b0', values: ['2026-12-14', 'Line 3', 'TN', 1, 2, '4', '400', '25,5', 'Callender', '07:50:00', '07:52:00', '08:00:00', '08:01:00'] };
+  assert.equal(post({ action: 'upsert', sid: 'A', rows: [batchRow('A', 0)], sizes: [size], knives: [] }).ok, true);
+  assert.equal(U.V[5][8], 25.5);
+  assert.ok(Math.abs(U.V[5][10] - (7 * 60 + 50) / 1440) < 1e-9);
+  assert.equal(U.V[5][15], 'A:b0:pn2');
+});
+
+test('pasangKg: sisip kolom, tulis ulang rincian, tidak jalan dua kali', () => {
+  const ops = [];
+  const isi = { 'Ukuran PN': { H4: 'Proses', K4: 'ID Batch', L4: 'ID P/N' }, 'Rincian Durasi': { AE4: 'Lain lain (jalan, dsb)', AF4: 'Batch off sampai packing total (W → AA)' }, 'Rincian PN': {} };
+  const sheet = n => ({
+    getName: () => n, getMaxColumns: () => 40, getMaxRows: () => 1000, insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
+    insertColumnsBefore: (c, m) => ops.push(['sisip', n, 'sebelum', c, m]), insertColumnsAfter: (c, m) => ops.push(['sisip', n, 'setelah', c, m]),
+    getRange: (a, c) => { const r = { getValue: () => (isi[n] || {})[a] || '', setValue: v => { ops.push(['isi', n, a, v]); if (typeof a === 'string') (isi[n] ||= {})[a] = v; return r; }, setValues: () => r,
+      setFormulas: v => (ops.push(['rumus', n, v.length, v[0].length]), r), setNumberFormat: () => r, setFontWeight: () => r, setBackground: () => r, setWrap: () => r, setVerticalAlignment: () => r }; return r; }
+  });
+  const S = {};
+  const ss = { getSheetByName: n => n in isi ? (S[n] ||= sheet(n)) : null };
+  const c = { SpreadsheetApp: { getActive: () => ss } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), c);
+  vm.runInContext('pasangKg()', c);
+  assert.deepEqual(ops.filter(o => o[0] === 'sisip'), [['sisip', 'Ukuran PN', 'sebelum', 8, 1], ['sisip', 'Ukuran PN', 'setelah', 9, 2], ['sisip', 'Rincian Durasi', 'setelah', 31, 1]]);
+  assert.deepEqual(ops.filter(o => o[0] === 'rumus'), [['rumus', 'Rincian PN', 400, 16], ['rumus', 'Rincian Durasi', 200, 40]]);
+  assert.throws(() => vm.runInContext('pasangKg()', c), /sudah ada/);
 });

@@ -18,7 +18,7 @@ A mobile time study recorder that installs to the home screen as a Progressive W
 
 1. Prepare a Google Sheet with an input sheet whose columns match the data the app sends.
 2. Open **Extensions, Apps Script**, paste the receiver from [`apps-script/Code.gs`](apps-script/Code.gs), and replace `GANTI_DENGAN_KODE_RAHASIA_KAMU` with your own secret code.
-3. The calculation sheets are created by the `pasangRincian` function in `Code.gs`. Select it in the editor, press **Run** once, and grant access. It refuses to run if the sheet layout does not match or the calculation sheets already exist.
+3. The calculation sheets are created by the `pasangRincian` function in `Code.gs`. Select it in the editor, press **Run** once, and grant access. It refuses to run if the sheet layout does not match or the calculation sheets already exist. If the calculation sheets were set up by an earlier version, run `pasangKg` once to add the per P/N weight and weighing time columns.
 4. Deploy as a **Web app**: execute as **Me**, access **Anyone**. Copy the URL ending in `/exec`.
 
 Access "Anyone" lets the phone send data without a Google login. Writes are only accepted with the secret code. After changing the script, deploy a **New version** so the change takes effect. The URL stays the same.

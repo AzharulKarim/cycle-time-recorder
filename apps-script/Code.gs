@@ -9,7 +9,8 @@
  *   "Input Data": satu baris per batch kneader, kolom A sampai AC, ID Batch di kolom AD.
  *     Setiap blok diawali satu baris pemisah kosong, supaya rumus Jarak antar Batch
  *     tidak menyambung ke pengamatan lain.
- *   "Ukuran PN": satu baris per P/N, kolom A sampai J, ID Batch di K, ID P/N di L.
+ *   "Ukuran PN": satu baris per P/N, kolom A sampai M (termasuk kg dan jam timbang), ID Batch di N, ID P/N di O.
+ *     Baris satu batch dikirim urut jam mulai, jadi jeda antar P/N mengikuti urutan sebenarnya.
  *   "Setting Pisau": satu baris per kali setting pisau, kolom A sampai H, ID Batch di I, ID Setting di J.
  * Semua perhitungan ada di sheet "Rincian Durasi" (baris sama dengan Input Data)
  * dan "Rincian PN" (baris sama dengan Ukuran PN). Isinya dibuat oleh fungsi
@@ -20,7 +21,13 @@
  * Warna kuning ini dikembalikan ke warna sel isian (WARNA_ISIAN) kalau jamnya
  * diganti pencetan biasa. Warna lain di sheet tidak disentuh.
  *
- * Pindah dari versi lama (rumus masih di Input Data):
+ * Pindah dari versi dengan sheet rincian tapi belum ada kg per P/N:
+ * 1. Tempel file ini, isi KODE_RAHASIA, simpan.
+ * 2. Deploy, Manage deployments, edit, Version: New version, Deploy.
+ *    Sampai langkah 3 selesai, versi ini menolak data (data tertahan aman di HP).
+ * 3. Pilih fungsi pasangKg di atas editor, pencet Run.
+ *
+ * Pindah dari versi lama (rumus masih di Input Data), cukup pasangRincian (kolom kg ikut dipasang):
  * 1. Matikan dulu sambungan Sheets di aplikasi.
  * 2. Tempel file ini, isi KODE_RAHASIA, simpan.
  * 3. Pilih fungsi pasangRincian di atas editor, pencet Run, izinkan aksesnya.
@@ -31,10 +38,11 @@
 const KODE_RAHASIA = 'GANTI_DENGAN_KODE_RAHASIA_KAMU';
 const WARNA_MANUAL = '#ffe066';
 const WARNA_ISIAN = '#fff2cc';
+const CATATAN_UKURAN = 'Satu baris untuk satu P/N, diisi otomatis oleh aplikasi, urut jam mulai. kg dan jam timbang hanya untuk batch lebih dari 1 P/N (1 P/N: kg = kg/batch). Mulai dan Selesai adalah Masuk Callender dan Ujung Belakang Masuk Conveyor (callender), atau Mulai Potong Sleeting dan Ujung Belakang Keluar Open Mill (sleeting). Durasi ada di sheet Rincian PN, baris yang sama.';
 
 const TUJUAN = {
   batch: { sheet: 'Input Data', barisAwal: 5, jmlKolom: 29, kolomId: 30, pemisah: true, kolomTanggal: 2, batas: { sheet: 'Rincian Durasi', kolom: 8 } },
-  ukuran: { sheet: 'Ukuran PN', barisAwal: 5, jmlKolom: 10, kolomIdBatch: 11, kolomId: 12, pemisah: false, kolomTanggal: 1, batas: { sheet: 'Rincian PN', kolom: 7 } },
+  ukuran: { sheet: 'Ukuran PN', barisAwal: 5, jmlKolom: 13, kolomIdBatch: 14, kolomId: 15, pemisah: false, kolomTanggal: 1, batas: { sheet: 'Rincian PN', kolom: 7 } },
   pisau: { sheet: 'Setting Pisau', barisAwal: 5, jmlKolom: 8, kolomIdBatch: 9, kolomId: 10, pemisah: false, kolomTanggal: 1, batas: { baris: 404 } }
 };
 
@@ -45,7 +53,7 @@ const RINCIAN = (function () {
   const I = "'Input Data'!", U = "'Ukuran PN'!", SP = "'Setting Pisau'!", RP = "'Rincian PN'!";
   const ada = (s, c) => 'IF(' + s + c + '{r}="","",' + s + c + '{r})';
   const sel = (a, b) => 'IF(AND(ISNUMBER(' + I + a + '{r}),ISNUMBER(' + I + b + '{r})),' + I + b + '{r}-' + I + a + '{r},"")';
-  const pn = c => 'IF(' + I + 'AD{r}="","",IF(COUNTIFS(' + RP + '$L$5:$L$404,' + I + 'AD{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$L$5:$L$404,' + I + 'AD{r})))';
+  const pn = c => 'IF(' + I + 'AD{r}="","",IF(COUNTIFS(' + RP + '$O$5:$O$404,' + I + 'AD{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$O$5:$O$404,' + I + 'AD{r})))';
   return {
     durasi: {
       sheet: 'Rincian Durasi', sumber: 'Input Data', awal: 5, akhir: 204,
@@ -78,37 +86,41 @@ const RINCIAN = (function () {
         { k: 'sl', h: 'Sleeting total (V → X)', f: sel('V', 'X'), t: 'm', g: 'Sleeting' },
         { k: 'slDepan', h: 'Sleeting sampai ujung depan keluar (V → W)', f: sel('V', 'W'), t: 'm', g: 'Sleeting' },
         { k: 'slSisa', h: 'Sleeting sisa lembaran (W → X)', f: sel('W', 'X'), t: 'm', g: 'Sleeting' },
-        { k: 'pnDurasi', h: 'Jumlah durasi P/N (dari Rincian PN)', f: pn('G'), t: 'm', g: 'Per P/N' },
-        { k: 'pnJeda', h: 'Jeda antar P/N (setting pisau + lain lain)', f: pn('H'), t: 'm', g: 'Per P/N' },
-        { k: 'pnPisau', h: 'Setting pisau', f: pn('I'), t: 'm', g: 'Per P/N' },
-        { k: 'pnLain', h: 'Lain lain (jalan, dsb)', f: pn('K'), t: 'm', g: 'Per P/N' },
+        { k: 'pnDurasi', h: 'Jumlah durasi P/N (dari Rincian PN)', f: pn('H'), t: 'm', g: 'Per P/N' },
+        { k: 'pnJeda', h: 'Jeda antar P/N (setting pisau + lain lain)', f: pn('I'), t: 'm', g: 'Per P/N' },
+        { k: 'pnPisau', h: 'Setting pisau', f: pn('J'), t: 'm', g: 'Per P/N' },
+        { k: 'pnLain', h: 'Lain lain (jalan, dsb)', f: pn('L'), t: 'm', g: 'Per P/N' },
+        { k: 'pnTimbang', h: 'Penimbangan (total)', f: pn('M'), t: 'm', g: 'Per P/N' },
         { k: 'off', h: 'Batch off sampai packing total (W → AA)', f: sel('W', 'AA'), t: 'm', g: 'Batch off sampai packing' },
         { k: 'conveyor', h: 'Di conveyor (W → Z)', f: sel('W', 'Z'), t: 'm', g: 'Batch off sampai packing' },
         { k: 'packing', h: 'Packing (Z → AA)', f: sel('Z', 'AA'), t: 'm', g: 'Batch off sampai packing' },
         { k: 'jarak', h: 'Jarak antar batch (O batch ini dikurangi O batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + I + 'O{r}),ISNUMBER(' + I + 'O{p}),' + I + 'B{r}=' + I + 'B{p},' + I + 'C{r}=' + I + 'C{p},' + I + 'D{r}=' + I + 'D{p}),' + I + 'O{r}-' + I + 'O{p},"")', t: 'm', g: 'Cycle line' },
-        { k: 'jarakTipe', h: 'Jarak antar batch tipe sama', f: 'IF(AND(ISNUMBER(AI{r}),' + I + 'E{r}=' + I + 'E{p}),AI{r},"")', t: 'm', g: 'Cycle line' },
-        { k: 'kgPrev', h: 'kg batch sebelumnya', f: 'IF(ISNUMBER(AI{r}),' + I + 'F{p},"")', g: 'Cycle line' },
+        { k: 'jarakTipe', h: 'Jarak antar batch tipe sama', f: 'IF(AND(ISNUMBER(AJ{r}),' + I + 'E{r}=' + I + 'E{p}),AJ{r},"")', t: 'm', g: 'Cycle line' },
+        { k: 'kgPrev', h: 'kg batch sebelumnya', f: 'IF(ISNUMBER(AJ{r}),' + I + 'F{p},"")', g: 'Cycle line' },
         { k: 'sirine', h: 'Selisih Loading dan Sirine (I → J)', f: sel('I', 'J'), t: 'm' },
         { k: 'id', h: 'ID Batch', f: ada(I, 'AD') }
       ]
     },
     pn: {
       sheet: 'Rincian PN', sumber: 'Ukuran PN', awal: 5, akhir: 404,
-      catatan: 'Satu baris untuk satu P/N, nomor barisnya sama dengan Ukuran PN. Semua kolom berisi rumus. Setting pisau diambil dari sheet Setting Pisau dengan ID Batch dan nomor P/N yang sama.',
+      catatan: 'Satu baris untuk satu P/N, nomor barisnya sama dengan Ukuran PN. Baris satu batch urut jam mulai. Semua kolom berisi rumus. Setting pisau diambil dari sheet Setting Pisau dengan ID Batch dan nomor P/N yang sama.',
       kolom: [
         { k: 'tgl', h: 'Tanggal', f: ada(U, 'A'), t: 'd' },
         { k: 'line', h: 'Line', f: ada(U, 'B') },
         { k: 'tipe', h: 'Tipe', f: ada(U, 'C') },
         { k: 'batch', h: 'Batch', f: ada(U, 'D') },
         { k: 'pn', h: 'P/N ke', f: ada(U, 'E') },
-        { k: 'proses', h: 'Proses', f: ada(U, 'H') },
-        { k: 'durasi', h: 'Durasi P/N (Mulai → Selesai)', f: 'IF(AND(ISNUMBER(' + U + 'I{r}),ISNUMBER(' + U + 'J{r})),' + U + 'J{r}-' + U + 'I{r},"")', t: 'm' },
-        { k: 'jeda', h: 'Jeda dari P/N sebelumnya (Selesai sebelumnya → Mulai)', f: 'IF(AND(ISNUMBER(' + U + 'I{r}),ISNUMBER(' + U + 'J{p}),' + U + 'K{r}<>"",' + U + 'K{r}=' + U + 'K{p}),' + U + 'I{r}-' + U + 'J{p},"")', t: 'm' },
-        { k: 'pisau', h: 'Setting pisau (total)', f: 'IF(' + U + 'K{r}="","",SUMPRODUCT((' + SP + '$I$5:$I$404=' + U + 'K{r})*(' + SP + '$E$5:$E$404=' + U + 'E{r})*ISNUMBER(' + SP + '$G$5:$G$404)*ISNUMBER(' + SP + '$H$5:$H$404),' + SP + '$H$5:$H$404-' + SP + '$G$5:$G$404))', t: 'm' },
-        { k: 'jmlPisau', h: 'Jumlah setting pisau', f: 'IF(' + U + 'K{r}="","",COUNTIFS(' + SP + '$I$5:$I$404,' + U + 'K{r},' + SP + '$E$5:$E$404,' + U + 'E{r}))' },
-        { k: 'lain', h: 'Lain lain (jeda dikurangi setting pisau)', f: 'IF(AND(ISNUMBER(H{r}),ISNUMBER(I{r})),H{r}-I{r},"")', t: 'm' },
-        { k: 'idBatch', h: 'ID Batch', f: ada(U, 'K') },
-        { k: 'id', h: 'ID P/N', f: ada(U, 'L') }
+        { k: 'proses', h: 'Proses', f: ada(U, 'I') },
+        { k: 'kg', h: 'kg', f: ada(U, 'H') },
+        { k: 'durasi', h: 'Durasi P/N (Mulai → Selesai)', f: 'IF(AND(ISNUMBER(' + U + 'L{r}),ISNUMBER(' + U + 'M{r})),' + U + 'M{r}-' + U + 'L{r},"")', t: 'm' },
+        { k: 'jeda', h: 'Jeda dari P/N sebelumnya (Selesai sebelumnya → Mulai)', f: 'IF(AND(ISNUMBER(' + U + 'L{r}),ISNUMBER(' + U + 'M{p}),' + U + 'N{r}<>"",' + U + 'N{r}=' + U + 'N{p}),' + U + 'L{r}-' + U + 'M{p},"")', t: 'm' },
+        { k: 'pisau', h: 'Setting pisau (total)', f: 'IF(' + U + 'N{r}="","",SUMPRODUCT((' + SP + '$I$5:$I$404=' + U + 'N{r})*(' + SP + '$E$5:$E$404=' + U + 'E{r})*ISNUMBER(' + SP + '$G$5:$G$404)*ISNUMBER(' + SP + '$H$5:$H$404),' + SP + '$H$5:$H$404-' + SP + '$G$5:$G$404))', t: 'm' },
+        { k: 'jmlPisau', h: 'Jumlah setting pisau', f: 'IF(' + U + 'N{r}="","",COUNTIFS(' + SP + '$I$5:$I$404,' + U + 'N{r},' + SP + '$E$5:$E$404,' + U + 'E{r}))' },
+        { k: 'lain', h: 'Lain lain (jeda dikurangi setting pisau)', f: 'IF(AND(ISNUMBER(I{r}),ISNUMBER(J{r})),I{r}-J{r},"")', t: 'm' },
+        { k: 'timbang', h: 'Durasi timbang (Timbang mulai → Timbang selesai)', f: 'IF(AND(ISNUMBER(' + U + 'J{r}),ISNUMBER(' + U + 'K{r})),' + U + 'K{r}-' + U + 'J{r},"")', t: 'm' },
+        { k: 'kgMenit', h: 'kg per menit (kg / Durasi P/N)', f: 'IF(AND(ISNUMBER(G{r}),ISNUMBER(H{r})),IF(H{r}>0,G{r}/(H{r}*1440),""),"")', t: 'k' },
+        { k: 'idBatch', h: 'ID Batch', f: ada(U, 'N') },
+        { k: 'id', h: 'ID P/N', f: ada(U, 'O') }
       ]
     }
   };
@@ -135,6 +147,8 @@ function doPost(e) {
     const shB = ss.getSheetByName(TUJUAN.batch.sheet);
     const shU = ss.getSheetByName(TUJUAN.ukuran.sheet);
     const shP = ss.getSheetByName(TUJUAN.pisau.sheet);
+    const salah = cekSusunan(shB, shU, shP);
+    if (salah) return out({ ok: false, error: salah });
     if (d.action === 'ping') return out({ ok: true });
 
     if (d.action === 'delete') {
@@ -146,7 +160,7 @@ function doPost(e) {
 
     if (d.action === 'upsert') {
       const batch = (d.rows || []).map(r => ({ id: r.key, nilai: ubahBatch(r.values), manual: r.manual || [] }));
-      const ukuran = (d.sizes || []).map(r => ({ id: r.key, idBatch: r.batchKey, nilai: ubahUkuran(r.values), manual: r.manual || [] }));
+      const ukuran = (d.sizes || []).map(r => { const u = ukuranBaru(r); return { id: r.key, idBatch: r.batchKey, nilai: ubahUkuran(u.values), manual: u.manual }; });
       const pisau = (d.knives || []).map(r => ({ id: r.key, idBatch: r.batchKey, nilai: ubahPisau(r.values) }));
       // Cek muat dulu di ketiga sheet sebelum menulis apa pun
       const rB = rencana(shB, TUJUAN.batch, d.sid, batch.length);
@@ -166,6 +180,16 @@ function doPost(e) {
   } finally {
     lock.releaseLock();
   }
+}
+
+// Pastikan kolom sheet sesuai versi ini sebelum menulis, supaya data tidak masuk ke kolom yang salah
+function cekSusunan(shB, shU, shP) {
+  const cek = [[shB, 4, TUJUAN.batch.kolomId, 'ID Batch'], [shU, 4, 8, 'kg'], [shU, 4, TUJUAN.ukuran.kolomIdBatch, 'ID Batch'], [shU, 4, TUJUAN.ukuran.kolomId, 'ID P/N'], [shP, 4, TUJUAN.pisau.kolomIdBatch, 'ID Batch']];
+  for (const [sh, r, c, isi] of cek) {
+    const v = String(sh.getRange(r, c).getValue()).trim();
+    if (v !== isi) return 'Susunan sheet ' + sh.getName() + ' belum sesuai versi ini (' + hurufKolom(c) + r + ' berisi "' + v + '", seharusnya "' + isi + '"). Jalankan fungsi pasangKg di Apps Script.';
+  }
+  return '';
 }
 
 function out(o) {
@@ -201,15 +225,22 @@ function ubahBatch(v) {
   });
 }
 
-// Ukuran PN: 0 Tanggal, 1 Line, 2 Tipe, 3 Batch, 4 P/N ke, 5 Tebal, 6 Lebar, 7 Proses, 8 Mulai, 9 Selesai
+// Ukuran PN: 0 Tanggal, 1 Line, 2 Tipe, 3 Batch, 4 P/N ke, 5 Tebal, 6 Lebar, 7 kg, 8 Proses,
+// 9 Timbang mulai, 10 Timbang selesai, 11 Mulai, 12 Selesai
 function ubahUkuran(v) {
   return v.map((x, j) => {
     if (x === '' || x === null || x === undefined) return '';
     if (j === 0) return serialTanggal(x);
-    if (j >= 3 && j <= 6) return angka(x);
-    if (j === 8 || j === 9) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
+    if (j >= 3 && j <= 7) return angka(x);
+    if (j >= 9 && j <= 12) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
     return typeof x === 'string' ? teks(x) : x;
   });
+}
+// Aplikasi versi lama mengirim 10 kolom tanpa kg dan jam timbang: disusun ke 13 kolom
+function ukuranBaru(r) {
+  const v = r.values || [];
+  if (v.length !== 10) return { values: v, manual: r.manual || [] };
+  return { values: [v[0], v[1], v[2], v[3], v[4], v[5], v[6], '', v[7], '', '', v[8], v[9]], manual: (r.manual || []).map(j => j + 3) };
 }
 
 // Setting Pisau: 0 Tanggal, 1 Line, 2 Tipe, 3 Batch, 4 Untuk P/N ke, 5 Ukuran, 6 Mulai, 7 Selesai
@@ -368,9 +399,9 @@ function ubahRumusHasil(f) {
   });
 }
 
-function isiSheetRincian(ss, bagian, sebelum) {
+// Tulis judul, rumus, format, dan lebar kolom sheet rincian dari daftar RINCIAN
+function tulisRincian(sh, bagian) {
   const R = RINCIAN[bagian];
-  const sh = ss.insertSheet(R.sheet, sebelum);
   const n = R.kolom.length, baris = R.akhir - R.awal + 1;
   if (sh.getMaxColumns() < n) sh.insertColumnsAfter(sh.getMaxColumns(), n - sh.getMaxColumns());
   if (sh.getMaxRows() < R.akhir) sh.insertRowsAfter(sh.getMaxRows(), R.akhir - sh.getMaxRows());
@@ -382,11 +413,16 @@ function isiSheetRincian(ss, bagian, sebelum) {
   }
   sh.getRange(R.awal, 1, baris, n).setFormulas(rumus).setBackground('#ededed');
   R.kolom.forEach((c, j) => {
-    const fmt = c.t === 'd' ? 'dd/mm/yyyy' : c.t === 'm' ? '[m]:ss' : null;
-    if (fmt) sh.getRange(R.awal, j + 1, baris, 1).setNumberFormat(fmt);
+    const fmt = c.t === 'd' ? 'dd/mm/yyyy' : c.t === 'm' ? '[m]:ss' : c.t === 'k' ? '0.0' : 'General';
+    sh.getRange(R.awal, j + 1, baris, 1).setNumberFormat(fmt);
     sh.setColumnWidth(j + 1, c.t === 'm' ? 120 : c.k === 'id' || c.k === 'idBatch' ? 220 : 90);
   });
   sh.setFrozenRows(4);
+}
+
+function isiSheetRincian(ss, bagian, sebelum) {
+  const sh = ss.insertSheet(RINCIAN[bagian].sheet, sebelum);
+  tulisRincian(sh, bagian);
   return sh;
 }
 
@@ -431,8 +467,16 @@ function pasangRincian() {
   shU.deleteColumns(11, 8);
   shB.deleteColumns(30, 11);
   shB.getRange('AD4').setValue('ID Batch');
-  shU.getRange('L4').setValue('ID P/N');
   shP.getRange('J4').setValue('ID Setting');
+  // Kolom kg dan jam timbang di Ukuran PN, sama dengan hasil pasangKg. ID Batch dan ID P/N jadi kolom N dan O.
+  shU.insertColumnsBefore(8, 1);
+  shU.insertColumnsAfter(9, 2);
+  shU.getRange('O4').setValue('ID P/N');
+  shU.getRange('H4').setValue('kg');
+  shU.getRange('J4').setValue('Timbang mulai');
+  shU.getRange('K4').setValue('Timbang selesai');
+  shU.getRange(5, 8, 400, 1).setNumberFormat('General').setBackground(WARNA_ISIAN);
+  shU.getRange(5, 10, 400, 2).setNumberFormat('hh:mm:ss').setBackground(WARNA_ISIAN);
   // 3. Sheet rincian
   // getIndex dimulai dari 1, insertSheet dari 0: jadi sheet baru masuk tepat setelah Setting Pisau
   isiSheetRincian(ss, 'pn', shP.getIndex());
@@ -441,7 +485,7 @@ function pasangRincian() {
   ubahH.forEach(([r, c, y]) => shH.getRange(r, c).setFormula(y));
   // 5. Keterangan
   shB.getRange('A1').setValue('Diisi otomatis oleh aplikasi, satu baris untuk satu batch kneader. Sel kuning terang adalah jam yang diisi manual. Durasi ada di sheet Rincian Durasi, baris yang sama.');
-  shU.getRange('A1').setValue('Satu baris untuk satu P/N, diisi otomatis oleh aplikasi. Mulai dan Selesai adalah Masuk Callender dan Ujung Belakang Masuk Conveyor (callender), atau Mulai Potong Sleeting dan Ujung Belakang Keluar Open Mill (sleeting). Durasi ada di sheet Rincian PN, baris yang sama.');
+  shU.getRange('A1').setValue(CATATAN_UKURAN);
   shP.getRange('A1').setValue('Satu baris untuk satu kali setting pisau, diisi otomatis oleh aplikasi. Untuk P/N ke menunjukkan P/N yang akan diproses setelah setting. Durasinya dijumlah per P/N di sheet Rincian PN.');
   const shG = ss.getSheetByName('Panduan');
   if (shG) {
@@ -451,5 +495,47 @@ function pasangRincian() {
     ganti('B13', 'Satu baris per kali setting pisau sleeting: untuk P/N ke berapa, ukuran, mulai, selesai, dan durasinya', 'Data mentah per kali setting pisau: untuk P/N ke berapa, ukuran, mulai, selesai, dan ID Batch');
     ganti('B14', 'Ringkasan per tipe dan per line, dihitung otomatis dari Input Data', 'Ringkasan per tipe dan per line, dihitung otomatis dari Rincian Durasi');
   }
-  return 'Selesai: ' + ubahH.length + ' rumus Hasil dipindah ke Rincian Durasi.';
+  const pesan = 'Selesai: ' + ubahH.length + ' rumus Hasil dipindah ke Rincian Durasi.';
+  console.log(pesan);
+  return pesan;
 }
+
+/**
+ * Jalankan sekali dari editor Apps Script setelah pasangRincian, untuk menambah kg per P/N dan jam timbang.
+ * Ukuran PN dapat kolom kg (H), Timbang mulai (J), dan Timbang selesai (K). Kolom di kanannya bergeser.
+ * Rincian Durasi dapat kolom Penimbangan (total), rujukan di sheet Hasil ikut bergeser otomatis.
+ * Rincian PN ditulis ulang. Data mentah tidak disentuh.
+ */
+function pasangKg() {
+  const ss = SpreadsheetApp.getActive();
+  const shU = ss.getSheetByName('Ukuran PN'), shD = ss.getSheetByName(RINCIAN.durasi.sheet), shR = ss.getSheetByName(RINCIAN.pn.sheet);
+  if (!shU || !shD || !shR) throw new Error('Sheet Ukuran PN, Rincian Durasi, atau Rincian PN tidak ditemukan. Jalankan pasangRincian dulu.');
+  if (String(shU.getRange('H4').getValue()).trim() === 'kg') throw new Error('Kolom kg sudah ada, tidak ada yang diubah.');
+  const cek = (sh, a1, isi) => {
+    const v = String(sh.getRange(a1).getValue()).trim();
+    if (v !== isi) throw new Error('Susunan ' + sh.getName() + ' tidak sesuai: ' + a1 + ' berisi "' + v + '", seharusnya "' + isi + '". Tidak ada yang diubah.');
+  };
+  cek(shU, 'H4', 'Proses');
+  cek(shU, 'K4', 'ID Batch');
+  cek(shU, 'L4', 'ID P/N');
+  cek(shD, 'AE4', 'Lain lain (jalan, dsb)');
+  cek(shD, 'AF4', 'Batch off sampai packing total (W → AA)');
+  // 1. Kolom baru. Semua perubahan susunan dulu, baru isi.
+  shU.insertColumnsBefore(8, 1);
+  shU.insertColumnsAfter(9, 2);
+  shD.insertColumnsAfter(31, 1);
+  // 2. Judul dan format kolom baru di Ukuran PN
+  shU.getRange('H4').setValue('kg');
+  shU.getRange('J4').setValue('Timbang mulai');
+  shU.getRange('K4').setValue('Timbang selesai');
+  shU.getRange(5, 8, 400, 1).setNumberFormat('General').setBackground(WARNA_ISIAN);
+  shU.getRange(5, 10, 400, 2).setNumberFormat('hh:mm:ss').setBackground(WARNA_ISIAN);
+  // 3. Rumus rincian ditulis ulang sesuai susunan baru
+  tulisRincian(shR, 'pn');
+  tulisRincian(shD, 'durasi');
+  shU.getRange('A1').setValue(CATATAN_UKURAN);
+  const pesan = 'Selesai: kolom kg dan jam timbang dipasang.';
+  console.log(pesan);
+  return pesan;
+}
+

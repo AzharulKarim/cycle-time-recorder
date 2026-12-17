@@ -42,12 +42,14 @@ async function connect(secret = 'k') {
   await page.waitForFunction(() => /Tersambung|Belum/.test(document.querySelector('#cfg-msg').textContent));
   await page.click('[data-tab=catat]');
 }
-async function observation(line, tipe, { pn = '1', noCallender = false } = {}) {
+async function observation(line, tipe, { pn = '1', noCallender = false, kg = '', sz = [] } = {}) {
   if (!(await page.isVisible('#setup'))) await page.click('#b-new');
   await page.selectOption('#f-line', line);
   await page.click('#b-setup');
   await page.fill('[data-f=tipe]', tipe);
   await page.fill('[data-f=pn]', pn);
+  if (kg) await page.fill('[data-f=kg]', kg);
+  for (const [k, [t, l]] of sz.entries()) { await page.fill(`[data-sz="${k}:t"]`, t); await page.fill(`[data-sz="${k}:l"]`, l); }
   if (noCallender) await page.uncheck('[data-f=cal]');
   await page.click('[data-a=meta]');
 }
@@ -333,4 +335,59 @@ test('dibuka ulang dengan data yang sudah ada: tidak error, versi dan pengaturan
   await page.click('[data-tab=atur]');
   assert.match(await page.innerText('#ver'), /^Versi \d/);
   assert.equal(await page.inputValue('#cfg-sec'), 'k', 'kode rahasia tetap yang tersimpan');
+});
+
+async function sampaiKe(teks) {
+  for (let i = 0; i < 40 && !(await page.innerText('#nx')).includes(teks); i++) await page.click('#b-next');
+}
+const pencet = k => page.click(`.pt[data-k="${k}"] [data-a=stamp]`);
+
+test('2 P/N: timbang dan kg per P/N, urutan bebas, baris ukuran urut jam', async () => {
+  await connect();
+  await observation('Line 3', 'KG', { pn: '2', kg: '50', sz: [['4', '400'], ['3', '300']] });
+  await sampaiKe('Masuk Callender');
+  await page.click('[data-a=tbstart][data-pn="2"]');
+  await page.waitForTimeout(1100);
+  await page.click('[data-a=tbstop][data-pn="2"]');
+  await page.fill('[data-kgp="1"]', '20');
+  await page.fill('[data-kgp="0"]', '25');
+  await page.locator('[data-kgp="0"]').blur();
+  assert.match(await page.innerText('.kgw'), /45 tidak sama dengan kg\/batch 50/);
+  await page.fill('[data-kgp="0"]', '30');
+  await page.locator('[data-kgp="0"]').blur();
+  assert.equal(await page.locator('.kgw').count(), 0, 'peringatan hilang kalau jumlahnya pas');
+  // P/N 2 duluan
+  await pencet('mcal#2');
+  assert.match(await page.innerText('#nx'), /P\/N 1/, 'P/N yang terlewat disarankan berikutnya');
+  await page.waitForTimeout(1100);
+  await pencet('ubc#2');
+  await page.waitForTimeout(1100);
+  await pencet('mcal#1');
+  await page.waitForTimeout(1100);
+  await pencet('ubc#1');
+  assert.equal(await page.locator('.pt .wr').count(), 0, 'tidak ada peringatan urutan antar P/N');
+  assert.ok(await until(() => { const u = mock.log.filter(x => x.action === 'upsert').at(-1); return u && u.body.sizes.length === 2 && u.body.sizes[1].values[12]; }));
+  const u = mock.log.filter(x => x.action === 'upsert').at(-1).body;
+  const [a, b] = u.sizes;
+  assert.equal(a.values[4], 2, 'P/N 2 di baris pertama karena mulai duluan');
+  assert.equal(a.values[7], '20');
+  assert.ok(a.values[9] && a.values[10], 'jam timbang P/N 2');
+  assert.equal(b.values[7], '30');
+  assert.equal(b.values[9], '', 'P/N 1 tidak ditimbang');
+  const row = u.rows.at(-1).values;
+  assert.equal(row[20], a.values[11], 'Masuk Callender = mulai paling awal');
+  assert.equal(row[24], b.values[12], 'Ujung Belakang Masuk Conveyor = selesai paling akhir');
+});
+
+test('1 P/N: tidak ada timbang, kg ikut kg/batch', async () => {
+  await connect();
+  await observation('Line 3', 'SATU', { kg: '48' });
+  await sampaiKe('Masuk Callender');
+  assert.equal(await page.locator('[data-a=tbstart]').count(), 0);
+  await page.click('#b-next');
+  const cari = () => mock.log.filter(x => x.action === 'upsert' && x.body.sizes.some(z => z.values[2] === 'SATU')).at(-1);
+  assert.ok(await until(() => cari()), 'baris ukuran terkirim');
+  const sz = cari().body.sizes[0].values;
+  assert.equal(sz.length, 13);
+  assert.equal(sz[7], '48');
 });

@@ -70,7 +70,9 @@ export function mockSheet(rows, cols, formulaCol, lastFormulaRow) {
     V, BG,
     getMaxRows: () => rows,
     getLastRow: () => lastFormulaRow,
+    getName: () => 'mock',
     getRange: (r, c, nr = 1, nc = 1) => ({
+      getValue: () => V[r][c],
       getValues: () => [...Array(nr)].map((_, i) => V[r + i].slice(c, c + nc)),
       getFormulas: () => [...Array(nr)].map((_, i) => F[r + i].slice(c, c + nc)),
       setValues: v => {
