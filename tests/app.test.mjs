@@ -434,3 +434,16 @@ test('batch selesai: tempatnya tetap beberapa detik lalu hilang, tombol lain tid
   await page.waitForFunction(() => document.querySelectorAll('#gos .go').length === 1, null, { timeout: 5000 });
   assert.equal(await page.innerText('#gos .go'), 'Pencet', 'tinggal satu batch: tampilan biasa');
 });
+
+test('riwayat: pengamatan kosong dibuang, tidak ada tulisan NaN', async () => {
+  await connect();
+  await observation('Line 1', 'ISI');
+  await page.click('#b-next');
+  await page.click('#b-new'); // pengamatan kosong 1
+  await page.click('#b-new'); // pengamatan kosong 2, yang ini sedang dibuka
+  await page.click('[data-tab=riwayat]');
+  const teks = await page.innerText('#hist');
+  assert.doesNotMatch(teks, /NaN/);
+  assert.equal(await page.locator('#hist .hcard').count(), 2, 'yang berisi dan yang sedang dibuka');
+  assert.match(teks, /Belum ada isinya/);
+});
