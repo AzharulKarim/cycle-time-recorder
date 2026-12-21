@@ -230,13 +230,18 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 <style>
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
 .dock .wrap{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"nx nx nx" "sir tip go";gap:6px 16px;align-items:stretch}
-.dock .nx{grid-area:nx}.dock .go{justify-self:end;width:100%;max-width:340px}.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink)}.dock #b-tip,.dock #b-tsel{grid-area:tip}.dock .go{grid-area:go}
-.dock #b-tip[hidden]{display:none}
+.dock .nx{grid-area:nx}.dock .gos{grid-area:go;display:flex;flex-direction:column;gap:6px;justify-self:end;width:100%;max-width:340px}.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink)}
+.dock .opts{grid-area:tip;display:flex;flex-direction:column;gap:6px}.dock .opts:empty{display:none}
+.dock.multi .nx{display:none}.dock .gos .go{width:100%}.dock.multi .go{min-height:44px;font-size:16px;text-align:left;line-height:1.15;padding:4px 12px}.dock .go small{display:block;font:600 12px system-ui,sans-serif;opacity:.85}
+.dock .go.fin{background:var(--zone);color:var(--mut)}
+.b0{--bc:var(--co)}.b1{--bc:light-dark(#0f766e,#2dd4bf)}.b2{--bc:light-dark(#9333ea,#c084fc)}.b3{--bc:light-dark(#b45309,#fbbf24)}
+.dock .go[class*=" b"]{background:var(--bc)}.dock .go.fin[class*=" b"]{background:var(--zone)}
+#btabs button[class*="bc"]{box-shadow:inset 0 -4px 0 var(--bc)}
 .dock .nx{font-size:14px;color:var(--mut);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
 .dock .nx b{color:var(--ink);font-size:15px}
 .dock .go{background:var(--co);color:var(--coInk);min-height:48px;font:700 18px "Space Grotesk",sans-serif;padding:0 16px;border-radius:12px}
 .dock .side{min-height:48px;min-width:60px;padding:0 8px;font-size:13px;line-height:1.1}
-.dock #b-tip,.dock #b-tsel{background:var(--hi)}.dock #b-tsel[hidden]{display:none}
+.dock .opts .side{background:var(--hi);border-left:5px solid var(--bc)}
 .dock.hide{display:none}
 #toast{position:fixed;left:50%;top:16px;z-index:20;width:max-content;transform:translate(-50%,-200%);max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:15px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform 200ms ease-out}
 #bub{position:fixed;z-index:15;left:0;top:0;background:var(--co);color:var(--coInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
@@ -246,10 +251,9 @@ textarea{min-height:140px;font-family:"Space Grotesk",monospace}
 </style>
 <div class="dock" id="dock"><div class="wrap">
   <button class="side" id="b-sir">Sirine</button>
-  <button class="side" id="b-tip" hidden>Tipisin</button>
-  <button class="side" id="b-tsel" hidden>Transfer<br>Selesai</button>
-  <div class="nx">Berikutnya: <b id="nx">Loading</b></div>
-  <button class="go" id="b-next">Pencet</button>
+  <div class="opts" id="opts"></div>
+  <div class="nx" id="nxw">Berikutnya: <b id="nx">Loading</b></div>
+  <div class="gos" id="gos"></div>
 </div></div>
 <div id="saveerr" role="alert" hidden>Gagal menyimpan data di HP. Jangan tutup aplikasi. Kalau tersambung ke Sheets, pencet status di pojok kanan atas untuk mengirim, atau salin data dari Riwayat. Pesan ini hilang sendiri kalau penyimpanan sudah berhasil lagi.</div>
 <div id="toast" role="status" aria-live="polite"></div>
@@ -294,7 +298,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.12.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.13.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -310,8 +314,10 @@ const chips=(kind,cur)=>{const l=recent(kind).filter(v=>v!==cur);return l.length
 const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note&&!(b.sp||[]).length&&!(b.tb||[]).length);
 function bDate(s,b){let mn0=0;for(const e of Object.values(b.t||{}))if(e&&e.t&&!e.m&&(!mn0||e.t<mn0))mn0=e.t;if(!mn0)return s.date||today();const d=new Date(mn0);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 const hasStamp=s=>s.batches.some(b=>Object.values(b.t||{}).some(e=>e&&e.t)||(b.sp||[]).length||(b.tb||[]).length);
+/* status bar bawah, dideklarasikan di awal karena dipakai saat tampilan pertama */
+const DONE=new Map();let dockSig='',dockLock=0;
 const metaOpen=b=>MO.has(b.id)||!b.tipe;
-function dockVis(){const s=ses();$('#dock').classList.toggle('hide',!$('#v-catat').classList.contains('on')||s.setup===false||metaOpen(act()))}
+function dockVis(){const s=ses();$('#dock').classList.toggle('hide',!$('#v-catat').classList.contains('on')||s.setup===false||(metaOpen(act())&&!dockList(s).length))}
 function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:'',setup:false,created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};S[s.id]=s;cur=s.id;persist();return s}
 const ses=()=>S[cur]||newSession();
 const act=()=>{const s=ses();s.active=Math.min(Math.max(0,s.active|0),s.batches.length-1);return s.batches[s.active]};
@@ -391,12 +397,13 @@ cal?{id:'cp',l:'Callender',v:mn(b,'mcal','ubc'),d:ok([['Sampai ujung depan kelua
 function jarak(s,i){const b=s.batches[i],p=s.batches[i-1];if(!p||b.skip||p.sesi!==b.sesi||!T(b,'mom')||!T(p,'mom'))return null;return(T(b,'mom')-T(p,'mom'))/60000}
 const fm=m=>m==null?'–':md(m);
 const md=m=>{let x=Math.round(m*60);const ng=x<0;x=Math.abs(x);const a=Math.floor(x/60),d=x%60;return(ng?'−':'')+(a?a+' mnt'+(d?' ':''):'')+(d||!a?d+' dtk':'')};
-function stamp(b,k){const o=ent(b,k),had=Object.prototype.hasOwnProperty.call(b.t,k),prev=had?JSON.parse(JSON.stringify(b.t[k])):null;b.t[k]={t:Date.now(),m:false,n:(o&&o.n)||''};try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}save(ses());render();
-undoToast(ptName(b,k)+' '+hms(b.t[k].t)+' tercatat',()=>{if(had)b.t[k]=prev;else delete b.t[k];save(ses());render()})}
+function stamp(b,k){const o=ent(b,k),had=Object.prototype.hasOwnProperty.call(b.t,k),prev=had?JSON.parse(JSON.stringify(b.t[k])):null,was=nextKey(b);b.t[k]={t:Date.now(),m:false,n:(o&&o.n)||''};try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}
+if(was&&!nextKey(b)){DONE.set(b.id,Date.now()+3000);setTimeout(dock,3100)}save(ses());render();
+undoToast(bn(ses().batches.indexOf(b))+', '+ptName(b,k)+' '+hms(b.t[k].t)+' tercatat',()=>{if(had)b.t[k]=prev;else delete b.t[k];DONE.delete(b.id);save(ses());render()})}
 
 /* render */
 function lists(){const t=new Set();for(const s of Object.values(S))for(const b of s.batches)if(b.tipe)t.add(b.tipe);$('#dl-tipe').innerHTML=[...t].map(v=>'<option value="'+esc(v)+'">').join('')}
-function renderTabs(){const s=ses();$('#btabs').innerHTML=s.batches.map((b,i)=>'<button data-i="'+i+'" class="'+(i===s.active?'on ':'')+(Object.keys(b.t).length&&!done(b)?'run':'')+'">B'+(i+1)+'</button>').join('')+'<button data-i="new">+ Batch</button>'}
+function renderTabs(){const s=ses();$('#btabs').innerHTML=s.batches.map((b,i)=>'<button data-i="'+i+'" class="'+(i===s.active?'on ':'')+(Object.keys(b.t).length&&!done(b)?'run ':'')+'bc b'+(i%4)+'">B'+(i+1)+'</button>').join('')+'<button data-i="new">+ Batch</button>'}
 function ptHTML(b,x,nk){const p=x.p,k=x.key,e=ent(b,k),t=e&&e.t,many=pnN(b)>1;const w=warn(b,k);const zz=x.pn?szArr(b)[x.pn-1]:null;
 const tag=(p.free?'<span class="tag">bebas urutan</span>':'')+(x.pn&&many?'<span class="tag">P/N '+x.pn+(zz&&(zz.t||zz.l)?' ('+esc((zz.t||'?')+'x'+(zz.l||'?'))+')':'')+'</span>':'')+(!x.pn&&many&&p.first?'<span class="tag">P/N pertama</span>':'')+(!x.pn&&many&&p.last?'<span class="tag">P/N terakhir</span>':'');
 return '<div class="pt'+(nk===k?' next':'')+'" data-k="'+k+'"><div class="nm">'+esc(p.n)+tag+'</div>'+
@@ -446,9 +453,31 @@ rows)+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</b
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
 dock();lists()}
 function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,'sir')?null:s.batches.length-1}
-function dock(){const s=ses(),b=act(),nk=nextKey(b);$('#nx').textContent='B'+(s.active+1)+', '+(nk?ptName(b,nk):'batch selesai');$('#b-next').disabled=!nk;
-const st=sirTarget();$('#b-sir').innerHTML='Sirine<br>B'+((st==null?s.batches.length:st)+1);
-$('#b-tip').hidden=!(T(b,'mom')&&!T(b,'som')&&!T(b,'tip'));$('#b-tsel').hidden=!(T(b,'conv')&&!T(b,'mom')&&!T(b,'tsel'))}
+/* Bar bawah: satu tombol untuk setiap batch yang sedang jalan, batch lama di atas.
+   Setiap tombol terikat ke ID batch-nya, bukan posisinya. Batch yang baru selesai tetap
+   menempati tempatnya beberapa detik (abu-abu) supaya tombol lain tidak bergeser saat dipencet. */
+function ran(b){return Object.values(b.t||{}).some(e=>e&&e.t)||(b.sp||[]).length||(b.tb||[]).length}
+function dockList(s){const n=s.batches.length,now=Date.now(),out=[];
+const jalan=(b,i)=>!metaOpen(b)&&nextKey(b)&&(i===s.active||(ran(b)&&i>=n-3));
+const lain=s.batches.some((b,i)=>i!==s.active&&jalan(b,i));
+s.batches.forEach((b,i)=>{if(metaOpen(b))return;const nk=nextKey(b),me=i===s.active;
+if(nk){if(jalan(b,i))out.push({i,b,nk})}
+/* batch selesai: tetap di tempatnya beberapa detik; batch aktif yang selesai tetap tampil kalau tidak ada batch lain yang jalan */
+else if((DONE.get(b.id)||0)>now||(me&&!lain))out.push({i,b,nk:null})});return out}
+function bn(i){return'B'+(i+1)}
+function dock(){const s=ses(),b=act(),nk=nextKey(b),L=dockList(s),now=Date.now();
+const one=L.length===1&&L[0].i!==s.active?L[0]:null;
+$('#nx').textContent=one?bn(one.i)+', '+(one.nk?ptName(one.b,one.nk):'batch selesai'):bn(s.active)+', '+(nk?ptName(b,nk):'batch selesai');
+const sig=L.map(x=>x.b.id+(x.nk?'':'!')).join();if(dockSig&&sig!==dockSig&&L.length>1){dockLock=now+400;setTimeout(dock,420)}dockSig=sig;const lock=now<dockLock;
+$('#dock').classList.toggle('multi',L.length>1);
+$('#gos').innerHTML=L.map(x=>{const me=x.i===s.active||x===one,lbl=x.nk?ptName(x.b,x.nk):'selesai ✓';
+return '<button class="go b'+(x.i%4)+(x.nk?'':' fin')+'"'+(me?' id="b-next"':'')+' data-go="'+x.b.id+'"'+(x.nk&&!lock?'':' disabled')+' aria-label="'+esc(bn(x.i)+', '+lbl)+'">'+
+(L.length>1?'<small>'+bn(x.i)+'</small>'+esc(lbl):'Pencet')+'</button>'}).join('');
+const op=[];L.forEach(x=>{if(!x.nk)return;const c=x.b,me=x.i===s.active,cls='side b'+(x.i%4);
+if(T(c,'conv')&&!T(c,'mom')&&!T(c,'tsel'))op.push('<button class="'+cls+'"'+(me?' id="b-tsel"':'')+' data-opt="'+c.id+':tsel"'+(lock?' disabled':'')+'>'+bn(x.i)+' ·<br>Transfer Selesai</button>');
+if(T(c,'mom')&&!T(c,'som')&&!T(c,'tip'))op.push('<button class="'+cls+'"'+(me?' id="b-tip"':'')+' data-opt="'+c.id+':tip"'+(lock?' disabled':'')+'>'+bn(x.i)+' ·<br>Tipisin</button>')});
+$('#opts').innerHTML=op.join('');
+const st=sirTarget();$('#b-sir').innerHTML='Sirine<br>B'+((st==null?s.batches.length:st)+1);dockVis()}
 
 /* event */
 $('#btabs').addEventListener('click',e=>{const x=e.target.closest('button');if(!x)return;const s=ses();
@@ -487,9 +516,10 @@ $('#f-proc').addEventListener('change',e=>{if(e.target.value==='mb'){e.target.va
 let tt=null,undoFn=null;function toast(t){const n=$('#toast');undoFn=null;n.textContent=t;n.classList.remove('act');n.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>n.classList.remove('on'),3000)}
 function undoToast(t,fn){const n=$('#toast');undoFn=fn;n.innerHTML='<span>'+esc(t)+'</span><button id="b-undo" type="button">Urungkan</button>';const d=$('#dock');n.style.setProperty('--below',((d.classList.contains('hide')?0:d.offsetHeight)+10)+'px');n.classList.add('on','act');clearTimeout(tt);tt=setTimeout(()=>{n.classList.remove('on','act');undoFn=null},5000)}
 $('#toast').addEventListener('click',e=>{if(e.target.id!=='b-undo'||!undoFn)return;const f=undoFn;undoFn=null;f();const n=$('#toast');n.classList.remove('on','act');clearTimeout(tt)});
-$('#b-next').addEventListener('click',()=>{const b=act(),k=nextKey(b);if(k)stamp(b,k);const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})});
-$('#b-tip').addEventListener('click',()=>stamp(act(),'tip'));
-$('#b-tsel').addEventListener('click',()=>stamp(act(),'tsel'));
+$('#dock').addEventListener('click',e=>{const x=e.target.closest('button[data-go],button[data-opt]');if(!x||x.disabled)return;const s=ses();
+if(x.dataset.go){const b=s.batches.find(y=>y.id===x.dataset.go);if(!b)return;const k=nextKey(b);if(!k)return;stamp(b,k);
+if(b===act()){const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})}return}
+const[id,k]=x.dataset.opt.split(':'),b=s.batches.find(y=>y.id===id);if(b)stamp(b,k)});
 $('#b-sir').addEventListener('click',()=>{const s=ses();let i=sirTarget(),made=null;const act0=s.active;if(i==null){made=newBatch(s.batches[s.batches.length-1]);s.batches.push(made);i=s.batches.length-1}stamp(s.batches[i],'sir');msg('Sirine dicatat di Batch '+(i+1)+'. Kalau salah batch, kosongkan lewat tombol ⋯');
 if(made)undoToast('Sirine '+hms(made.t.sir.t)+' tercatat di batch baru B'+(i+1),()=>{const j=s.batches.indexOf(made);if(j<0)return;delete made.t.sir;if(!Object.keys(made.t).length&&!(made.sp||[]).length&&!made.note){s.batches.splice(j,1);s.active=Math.min(act0,s.batches.length-1)}save(s);render()})});
 $('#b-new').addEventListener('click',()=>{fromHist=false;newSession();render();msg('Pengamatan baru dibuat. Pengamatan lama ada di Riwayat.')});

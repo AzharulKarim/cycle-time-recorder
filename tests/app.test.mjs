@@ -391,3 +391,46 @@ test('1 P/N: tidak ada timbang, kg ikut kg/batch', async () => {
   assert.equal(sz.length, 13);
   assert.equal(sz[7], '48');
 });
+
+test('dua batch jalan bareng: satu tombol per batch, pencetan masuk ke batch yang benar', async () => {
+  await connect();
+  await observation('Line 1', 'DUA');
+  await page.click('#b-sir'); // Sirine B1
+  for (let i = 0; i < 4; i++) await page.click('#b-next'); // B1 sampai Conveyor
+  await page.click('#b-sir'); // B2 dibuat dari Sirine
+  const gos = page.locator('#gos .go');
+  assert.equal(await gos.count(), 2);
+  const label = await gos.allInnerTexts();
+  assert.match(label[0], /^B1\s*Masuk Open Mill/, 'batch lama di atas');
+  assert.match(label[1], /^B2\s*Loading/);
+  assert.equal(await page.innerText('#btabs button.on'), 'B1', 'tab tetap B1 setelah Sirine');
+  // Tombol opsional memakai nama batch dan hanya untuk batch di tahap itu
+  assert.deepEqual((await page.locator('#opts button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')), ['B1 · Transfer Selesai']);
+  // Pencet tombol B2 saat tab B1 terbuka
+  await gos.nth(1).click();
+  assert.equal(await page.innerText('#btabs button.on'), 'B1', 'tab tidak pindah');
+  assert.match(await page.innerText('#toast'), /^B2, Loading/);
+  await page.click('#b-next'); // tombol B1 = tab aktif
+  assert.match(await page.innerText('#toast'), /^B1, Masuk Open Mill/);
+  assert.deepEqual((await page.locator('#opts button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')), ['B1 · Tipisin'], 'Transfer Selesai hilang, Tipisin B1 muncul');
+  const kirim = () => mock.log.filter(x => x.action === 'upsert').at(-1);
+  assert.ok(await until(() => { const u = kirim(); return u && u.body.rows.filter(r => r.values[4] === 'DUA').length === 2 && u.body.rows.at(-1).values[9] && u.body.rows.filter(r => r.values[4] === 'DUA')[0].values[14]; }));
+  const rows = kirim().body.rows.filter(r => r.values[4] === 'DUA');
+  assert.ok(rows[0].values[14], 'Masuk Open Mill tercatat di baris B1');
+  assert.equal(rows[1].values[14], '', 'tidak tercatat di baris B2');
+  assert.ok(rows[1].values[9], 'Loading tercatat di baris B2');
+});
+
+test('batch selesai: tempatnya tetap beberapa detik lalu hilang, tombol lain tidak bergeser saat itu', async () => {
+  await observation('Line 1', 'SELESAI');
+  await page.click('#b-sir');
+  for (let i = 0; i < 30 && !(await page.innerText('#nx')).includes('Packing Selesai'); i++) await page.click('#b-next');
+  await page.click('#b-sir');
+  const gos = page.locator('#gos .go');
+  await gos.nth(0).click(); // B1 Packing Selesai
+  assert.equal(await gos.count(), 2, 'tempat B1 masih ada');
+  assert.match(await gos.nth(0).innerText(), /B1\s*selesai/);
+  assert.ok(await gos.nth(0).isDisabled());
+  await page.waitForFunction(() => document.querySelectorAll('#gos .go').length === 1, null, { timeout: 5000 });
+  assert.equal(await page.innerText('#gos .go'), 'Pencet', 'tinggal satu batch: tampilan biasa');
+});
