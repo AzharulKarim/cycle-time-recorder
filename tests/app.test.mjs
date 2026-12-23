@@ -7,6 +7,8 @@ import { startStatic, startMock } from './helpers.mjs';
 
 let app, mock, browser, ctx, page;
 const wait = ms => new Promise(r => setTimeout(r, ms));
+// Pencetan di bar bawah seperti tangan manusia: lewat dari jeda pencet dobel (600 ms) sejak pencetan sebelumnya
+const tekan = async sel => { await page.clock.fastForward(650); await page.click(sel); };
 
 before(async () => {
   app = await startStatic();
@@ -27,6 +29,8 @@ beforeEach(async () => {
   page.errors = [];
   page.on('pageerror', e => page.errors.push(String(e)));
   await page.route(/fonts\.(googleapis|gstatic)\.com/, r => r.abort());
+  // Jam palsu yang tetap berjalan, supaya tes bisa melewati jeda pencet dobel 600 ms tanpa menunggu sungguhan
+  await page.clock.install();
   await page.goto(app.url);
 });
 afterEach(async () => {
@@ -57,7 +61,7 @@ async function tapAll() {
   const names = [];
   while (!(await page.isDisabled('#b-next'))) {
     names.push((await page.innerText('#nx')).split(', ').slice(1).join(', '));
-    await page.click('#b-next');
+    await tekan('#b-next');
   }
   return names;
 }
@@ -71,7 +75,7 @@ test('langkah pengamatan: line wajib dipilih dan terkunci setelah ada pencetan',
   assert.match(await page.innerText('#toast'), /Pilih line/);
   await observation('Line 1', 'TN 7052');
   assert.equal(await page.locator('#b-ubah').count(), 1, 'Ubah ada sebelum ada pencetan');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.equal(await page.locator('#b-ubah').count(), 0, 'Ubah hilang setelah ada pencetan');
 });
 
@@ -92,7 +96,7 @@ test('urutan titik Line 1 dan Line 3 tanpa callender', async () => {
 
 test('salinan Excel punya kolom sesuai template', async () => {
   await observation('Line 1', 'A');
-  await page.click('#b-next');
+  await tekan('#b-next');
   await page.click('[data-tab=riwayat]');
   await page.click('[data-h=tog]');
   await page.click('[data-h=open]');
@@ -106,7 +110,7 @@ test('salinan Excel punya kolom sesuai template', async () => {
 test('data terkirim ke Sheet setelah dipencet', async () => {
   await connect();
   await observation('Line 1', 'KIRIM');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(await until(() => mock.log.some(x => x.action === 'upsert' && x.tipe === 'KIRIM')));
   assert.ok(await until(async () => /Terkirim/.test(await page.innerText('#sync'))));
 });
@@ -115,7 +119,7 @@ test('pengamatan yang balasan kirimnya hilang tetap dihapus dari Sheet', { timeo
   await connect();
   mock.mode.slowTipe = 'HANTU';
   await observation('Line 1', 'HANTU');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(await until(() => mock.log.some(x => x.tipe === 'HANTU')));
   await page.click('[data-tab=riwayat]');
   await page.click('[data-h=tog]');
@@ -133,9 +137,9 @@ test('satu pengamatan yang ditolak tidak menahan pengamatan lain', async () => {
   await connect();
   mock.mode.failTipe = 'RUSAK';
   await observation('Line 1', 'RUSAK');
-  await page.click('#b-next');
+  await tekan('#b-next');
   await observation('Line 2', 'BAGUS');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(await until(() => mock.log.some(x => x.tipe === 'BAGUS')), 'pengamatan BAGUS tetap dikirim');
   await page.click('[data-tab=atur]');
   assert.ok(await until(async () => /penuh/.test(await page.innerText('#cfg-msg'))));
@@ -144,7 +148,7 @@ test('satu pengamatan yang ditolak tidak menahan pengamatan lain', async () => {
 test('pengamatan yang dikosongkan dihapus dari Sheet', async () => {
   await connect();
   await observation('Line 1', 'KOSONG');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(await until(async () => /Terkirim/.test(await page.innerText('#sync'))));
   await page.click('[data-a=delb]');
   await page.click('[data-a=delb]');
@@ -154,11 +158,11 @@ test('pengamatan yang dikosongkan dihapus dari Sheet', async () => {
 test('gagal simpan di HP terlihat dan hilang setelah pulih', async () => {
   await observation('Line 1', 'A');
   await page.evaluate(() => { window.__set = Storage.prototype.setItem; Storage.prototype.setItem = () => { throw new Error('penuh'); }; });
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(await page.isVisible('#saveerr'));
   assert.match(await page.innerText('#sync'), /Gagal simpan/);
   await page.evaluate(() => { Storage.prototype.setItem = window.__set; });
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(!(await page.isVisible('#saveerr')));
 });
 
@@ -186,7 +190,7 @@ test('setting pisau dicatat per kejadian', async () => {
 
 test('urungkan pencetan terakhir dari notifikasi', async () => {
   await observation('Line 1', 'A');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.match(await page.innerText('#toast'), /Loading .* tercatat/);
   await page.click('#b-undo');
   assert.equal(await page.innerText('#nx').then(t => t.split(', ')[1]), 'Loading', 'Loading kosong lagi');
@@ -197,13 +201,13 @@ test('ringkasan hanya menampilkan durasi yang sudah terisi', async () => {
   await observation('Line 1', 'A');
   const labels = async () => page.locator('.tile span').allInnerTexts();
   assert.deepEqual(await labels(), ['Batch berurutan']);
-  for (let i = 0; i < 4; i++) await page.click('#b-next');
+  for (let i = 0; i < 4; i++) await tekan('#b-next');
   assert.ok((await labels()).includes('Kneader'), 'Kneader muncul setelah Loading sampai Conveyor dicatat');
 });
 
 test('notifikasi urungkan muncul di atas tombol bawah, bukan menutupi jam', async () => {
   await observation('Line 1', 'A');
-  await page.click('#b-next');
+  await tekan('#b-next');
   const t = await page.locator('#toast').boundingBox();
   const d = await page.locator('#dock').boundingBox();
   assert.ok(t.y + t.height <= d.y, 'notifikasi berada di atas dock');
@@ -224,14 +228,14 @@ test('urungkan sirine yang membuat batch baru ikut menghapus batch itu', async (
 
 test('Transfer Selesai opsional muncul di bar bawah setelah Conveyor', async () => {
   await observation('Line 1', 'A');
-  for (let i = 0; i < 3; i++) await page.click('#b-next');
+  for (let i = 0; i < 3; i++) await tekan('#b-next');
   assert.ok(!(await page.isVisible('#b-tsel')), 'belum muncul sebelum Conveyor');
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok(await page.isVisible('#b-tsel'));
   assert.equal((await page.innerText('#nx')).split(', ')[1], 'Masuk Open Mill', 'yang disorot tetap Masuk Open Mill');
-  await page.click('#b-tsel');
+  await tekan('#b-tsel');
   assert.ok(!(await page.isVisible('#b-tsel')));
-  await page.click('#b-next');
+  await tekan('#b-next');
   assert.ok((await page.locator('.tile span').allInnerTexts()).includes('Transfer'), 'total Transfer muncul setelah Masuk Open Mill');
   await page.click('[data-tid=tr]');
   const det = await page.innerText('.tdet');
@@ -249,7 +253,7 @@ async function manualLoading(jam) {
 test('jam manual tidak masuk Catatan, dikirim sebagai tanda kolom kuning', async () => {
   await connect();
   await observation('Line 1', 'MAN');
-  await page.click('#b-next');
+  await tekan('#b-next');
   await manualLoading('08:39:32');
   assert.ok(await until(() => mock.log.some(x => x.action === 'upsert' && x.body.rows.at(-1).manual.length)));
   const r = mock.log.filter(x => x.action === 'upsert').at(-1).body.rows.at(-1);
@@ -260,8 +264,8 @@ test('jam manual tidak masuk Catatan, dikirim sebagai tanda kolom kuning', async
 
 test('riwayat: tombol baru muncul setelah pengamatan dipencet, lalu unduh Excel', async () => {
   await observation('Line 1', 'XL');
-  await page.click('#b-next');
-  await page.click('#b-next');
+  await tekan('#b-next');
+  await tekan('#b-next');
   await manualLoading('08:39:32');
   await page.click('[data-tab=riwayat]');
   assert.equal(await page.locator('[data-h=xlsx]').count(), 0, 'tertutup dulu');
@@ -284,7 +288,7 @@ test('riwayat: tombol baru muncul setelah pengamatan dipencet, lalu unduh Excel'
 
 test('kotak ringkasan bisa dipencet untuk melihat rincian', async () => {
   await observation('Line 1', 'R');
-  for (let i = 0; i < 4; i++) await page.click('#b-next');
+  for (let i = 0; i < 4; i++) await tekan('#b-next');
   assert.equal(await page.locator('.tdet').count(), 0);
   await page.click('[data-tid=kn]');
   const t = await page.innerText('.tdet');
@@ -328,7 +332,7 @@ test('aplikasi yang dilanjutkan pindah sendiri ke versi baru walau cache browser
 test('dibuka ulang dengan data yang sudah ada: tidak error, versi dan pengaturan tampil', async () => {
   await connect();
   await observation('Line 3', 'ULANG', { pn: '2' });
-  for (let i = 0; i < 12; i++) await page.click('#b-next');
+  for (let i = 0; i < 12; i++) await tekan('#b-next');
   await page.reload();
   await page.waitForTimeout(500);
   assert.deepEqual(page.errors, [], 'tidak ada error saat dibuka dengan data lama');
@@ -338,7 +342,7 @@ test('dibuka ulang dengan data yang sudah ada: tidak error, versi dan pengaturan
 });
 
 async function sampaiKe(teks) {
-  for (let i = 0; i < 40 && !(await page.innerText('#nx')).includes(teks); i++) await page.click('#b-next');
+  for (let i = 0; i < 40 && !(await page.innerText('#nx')).includes(teks); i++) await tekan('#b-next');
 }
 const pencet = k => page.click(`.pt[data-k="${k}"] [data-a=stamp]`);
 
@@ -384,7 +388,7 @@ test('1 P/N: tidak ada timbang, kg ikut kg/batch', async () => {
   await observation('Line 3', 'SATU', { kg: '48' });
   await sampaiKe('Masuk Callender');
   assert.equal(await page.locator('[data-a=tbstart]').count(), 0);
-  await page.click('#b-next');
+  await tekan('#b-next');
   const cari = () => mock.log.filter(x => x.action === 'upsert' && x.body.sizes.some(z => z.values[2] === 'SATU')).at(-1);
   assert.ok(await until(() => cari()), 'baris ukuran terkirim');
   const sz = cari().body.sizes[0].values;
@@ -396,7 +400,7 @@ test('dua batch jalan bareng: satu tombol per batch, pencetan masuk ke batch yan
   await connect();
   await observation('Line 1', 'DUA');
   await page.click('#b-sir'); // Sirine B1
-  for (let i = 0; i < 4; i++) await page.click('#b-next'); // B1 sampai Conveyor
+  for (let i = 0; i < 4; i++) await tekan('#b-next'); // B1 sampai Conveyor
   await page.click('#b-sir'); // B2 dibuat dari Sirine
   const gos = page.locator('#gos .go');
   assert.equal(await gos.count(), 2);
@@ -408,10 +412,10 @@ test('dua batch jalan bareng: satu tombol per batch, pencetan masuk ke batch yan
   const opsi = async () => page.locator('[data-opt]').evaluateAll(l => l.map(x => [x.getAttribute('aria-label'), x.closest('.gorow').querySelector('.go .bt').textContent]));
   assert.deepEqual(await opsi(), [['B1, Transfer Selesai', 'B1']]);
   // Pencet tombol B2 saat tab B1 terbuka
-  await gos.nth(1).click();
+  await page.clock.fastForward(650); await gos.nth(1).click();
   assert.equal(await page.innerText('#btabs button.on'), 'B1', 'tab tidak pindah');
   assert.match(await page.innerText('#toast'), /^B2, Loading/);
-  await page.click('#b-next'); // tombol B1 = tab aktif
+  await tekan('#b-next'); // tombol B1 = tab aktif
   assert.match(await page.innerText('#toast'), /^B1, Masuk Open Mill/);
   assert.deepEqual(await opsi(), [['B1, Tipisin', 'B1']], 'Transfer Selesai hilang, Tipisin B1 muncul');
   const kirim = () => mock.log.filter(x => x.action === 'upsert').at(-1);
@@ -425,10 +429,10 @@ test('dua batch jalan bareng: satu tombol per batch, pencetan masuk ke batch yan
 test('batch selesai: tempatnya tetap beberapa detik lalu hilang, tombol lain tidak bergeser saat itu', async () => {
   await observation('Line 1', 'SELESAI');
   await page.click('#b-sir');
-  for (let i = 0; i < 30 && !(await page.innerText('#nx')).includes('Packing Selesai'); i++) await page.click('#b-next');
+  for (let i = 0; i < 30 && !(await page.innerText('#nx')).includes('Packing Selesai'); i++) await tekan('#b-next');
   await page.click('#b-sir');
   const gos = page.locator('#gos .go');
-  await gos.nth(0).click(); // B1 Packing Selesai
+  await page.clock.fastForward(650); await gos.nth(0).click(); // B1 Packing Selesai
   assert.equal(await gos.count(), 2, 'tempat B1 masih ada');
   assert.match(await gos.nth(0).innerText(), /B1\s*selesai/);
   assert.ok(await gos.nth(0).isDisabled());
@@ -439,7 +443,7 @@ test('batch selesai: tempatnya tetap beberapa detik lalu hilang, tombol lain tid
 test('riwayat: pengamatan kosong dibuang, tidak ada tulisan NaN', async () => {
   await connect();
   await observation('Line 1', 'ISI');
-  await page.click('#b-next');
+  await tekan('#b-next');
   await page.click('#b-new'); // pengamatan kosong 1
   await page.click('#b-new'); // pengamatan kosong 2, yang ini sedang dibuka
   await page.click('[data-tab=riwayat]');
@@ -490,7 +494,7 @@ function selisih(inp, a, b) {
 const rata = a => a.reduce((x, y) => x + y, 0) / a.length;
 const dekat = (a, b, pesan) => assert.ok(Math.abs(Number(a) - b) < 1e-9, pesan + ': ' + a + ' vs ' + b);
 async function pakaiJam() {
-  await page.clock.install({ time: new Date('2026-12-21T08:00:00') });
+  await page.clock.setSystemTime(new Date('2026-12-21T08:00:00'));
   await page.reload();
 }
 async function majuPencet(kali, detik = 37) {
@@ -680,4 +684,78 @@ test('tidak dihitung: tombol ⊘ per proses, terkirim ke Sheet, dilewati di Lapo
   const rd = z['xl/worksheets/sheet5.xml'];
   assert.match(rd, /<conditionalFormatting sqref="[^"]*L5:L6[^"]*"><cfRule type="expression" dxfId="0" priority="\d+"><formula>ISNUMBER\(SEARCH\((?:"|&quot;)Transfer(?:"|&quot;),\$AO5\)\)<\/formula>/);
   cekRumusLaporan(lap);
+});
+
+test('pencet dobel di bar bawah: batch yang sama diabaikan 600 ms, batch lain tetap tercatat', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'DOBEL');
+  await page.click('#b-sir'); // Sirine B1
+  await majuPencet(3); // B1: Loading, Start Timer Kneader, Mulai Keluarkan Karet
+  await page.clock.fastForward(5000);
+  await page.click('#b-sir'); // B2 dibuat dari Sirine
+  await page.clock.fastForward(5000);
+  const data = () => page.evaluate(() => { const S = JSON.parse(localStorage.getItem('ct2.sessions')); const s = S[localStorage.getItem('ct2.current')]; return s.batches.map(b => b.t); });
+  const t0 = await page.evaluate(() => Date.now());
+  await page.click('#b-next'); // B1: Conveyor
+  await page.clock.fastForward(120);
+  await page.click('#b-next'); // pencetan kedua 120 ms kemudian, harus diabaikan
+  const tsel = page.locator('[data-opt$=":tsel"]');
+  if (await tsel.count()) await tsel.click(); // tombol opsional batch yang sama juga diabaikan
+  await page.locator('#gos .go').nth(1).click(); // B2: Loading, tetap tercatat
+  const [b1, b2] = await data();
+  assert.ok(b1.conv && b1.conv.t, 'Conveyor B1 tercatat');
+  assert.ok(b1.conv.t - t0 < 100, 'jam Conveyor dari pencetan pertama');
+  assert.ok(!(b1.mom && b1.mom.t), 'Masuk Open Mill tidak ikut tercatat');
+  assert.ok(!(b1.tsel && b1.tsel.t), 'Transfer Selesai tidak ikut tercatat');
+  assert.ok(b2.load && b2.load.t, 'Loading B2 tetap tercatat');
+  const conv = b1.conv.t;
+  await page.clock.fastForward(700);
+  await page.click('#b-next'); // lewat 600 ms: tercatat lagi
+  const [c1] = await data();
+  assert.ok(c1.mom && c1.mom.t, 'setelah 600 ms Masuk Open Mill tercatat');
+  assert.equal(c1.conv.t, conv, 'jam Conveyor tidak berubah');
+});
+
+test('pencet dobel Sirine: satu jam, tidak ada batch tambahan, jedanya terpisah dari tombol batch', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'SIRDOBEL');
+  const data = () => page.evaluate(() => { const S = JSON.parse(localStorage.getItem('ct2.sessions')); const s = S[localStorage.getItem('ct2.current')]; return s.batches.map(b => b.t); });
+  await page.click('#b-sir'); // Sirine B1
+  const sir = (await data())[0].sir.t;
+  await page.clock.fastForward(120);
+  await page.click('#b-sir'); // pencetan kedua 120 ms kemudian, diabaikan
+  let d = await data();
+  assert.equal(d.length, 1, 'tidak ada batch tambahan');
+  assert.equal(d[0].sir.t, sir, 'jam Sirine dari pencetan pertama');
+  await page.click('#b-next'); // tombol batch langsung bisa setelah Sirine
+  assert.ok((await data())[0].load, 'Loading B1 tercatat tepat setelah Sirine');
+  await page.clock.fastForward(700);
+  await page.click('#b-next'); // B1: Start Timer Kneader
+  await page.click('#b-sir'); // Sirine langsung bisa setelah tombol batch
+  d = await data();
+  assert.ok(d[0].stk, 'Start Timer Kneader B1 tercatat');
+  assert.equal(d.length, 2, 'Sirine kedua membuat B2');
+  assert.ok(d[1].sir, 'Sirine B2 tercatat');
+});
+
+test('urungkan langsung menghapus jeda pencet dobel, untuk tombol batch dan Sirine', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'URUNG');
+  const data = () => page.evaluate(() => { const S = JSON.parse(localStorage.getItem('ct2.sessions')); const s = S[localStorage.getItem('ct2.current')]; return s.batches.map(b => b.t); });
+  await page.click('#b-sir'); // Sirine B1
+  await page.clock.fastForward(5000);
+  await page.click('#b-next'); // B1: Loading
+  await page.click('#b-undo');
+  assert.ok(!(await data())[0].load, 'Loading diurungkan');
+  await page.click('#b-next'); // langsung dipencet ulang, tanpa menunggu 600 ms
+  assert.ok((await data())[0].load, 'Loading tercatat lagi setelah Urungkan');
+  await page.clock.fastForward(5000);
+  await page.click('#b-sir'); // Sirine membuat B2
+  assert.equal((await data()).length, 2);
+  await page.click('#b-undo');
+  assert.equal((await data()).length, 1, 'B2 hilang setelah Urungkan');
+  await page.click('#b-sir'); // langsung dipencet ulang
+  const d = await data();
+  assert.equal(d.length, 2, 'Sirine tercatat lagi setelah Urungkan');
+  assert.ok(d[1].sir, 'Sirine B2 tercatat');
 });
