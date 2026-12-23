@@ -6,7 +6,10 @@
  * Cara kerja:
  * Satu pengamatan di aplikasi = satu blok baris di setiap sheet tujuan.
  * Sheet input hanya berisi data mentah dari aplikasi, tanpa rumus:
- *   "Input Data": satu baris per batch kneader, kolom A sampai AC, ID Batch di kolom AD.
+ *   "Input Data": satu baris per batch kneader, kolom A sampai AD, ID Batch di kolom AE.
+ *     Kolom AC "Tidak dihitung" berisi proses yang ditandai tidak dihitung di aplikasi,
+ *     misalnya "Transfer, Jarak". Angkanya tetap ada di Rincian Durasi (berwarna merah),
+ *     tapi tidak ikut dihitung di sheet Hasil.
  *     Setiap blok diawali satu baris pemisah kosong, supaya rumus Jarak antar Batch
  *     tidak menyambung ke pengamatan lain.
  *   "Ukuran PN": satu baris per P/N, kolom A sampai M (termasuk kg dan jam timbang), ID Batch di N, ID P/N di O.
@@ -21,7 +24,13 @@
  * Warna kuning ini dikembalikan ke warna sel isian (WARNA_ISIAN) kalau jamnya
  * diganti pencetan biasa. Warna lain di sheet tidak disentuh.
  *
- * Pindah dari versi dengan sheet rincian tapi belum ada kg per P/N:
+ * Pindah dari versi yang sudah punya kolom kg per P/N tapi belum ada kolom Tidak dihitung:
+ * 1. Tempel file ini, isi KODE_RAHASIA, simpan.
+ * 2. Deploy, Manage deployments, edit, Version: New version, Deploy.
+ *    Sampai langkah 3 selesai, versi ini menolak data (data tertahan aman di HP).
+ * 3. Pilih fungsi pasangTidakDihitung di atas editor, pencet Run.
+ *
+ * Pindah dari versi dengan sheet rincian tapi belum ada kg per P/N: jalankan pasangKg lalu pasangTidakDihitung.
  * 1. Tempel file ini, isi KODE_RAHASIA, simpan.
  * 2. Deploy, Manage deployments, edit, Version: New version, Deploy.
  *    Sampai langkah 3 selesai, versi ini menolak data (data tertahan aman di HP).
@@ -41,7 +50,7 @@ const WARNA_ISIAN = '#fff2cc';
 const CATATAN_UKURAN = 'Satu baris untuk satu P/N, diisi otomatis oleh aplikasi, urut jam mulai. kg dan jam timbang hanya untuk batch lebih dari 1 P/N (1 P/N: kg = kg/batch). Mulai dan Selesai adalah Masuk Callender dan Ujung Belakang Masuk Conveyor (callender), atau Mulai Potong Sleeting dan Ujung Belakang Keluar Open Mill (sleeting). Durasi ada di sheet Rincian PN, baris yang sama.';
 
 const TUJUAN = {
-  batch: { sheet: 'Input Data', barisAwal: 5, jmlKolom: 29, kolomId: 30, pemisah: true, kolomTanggal: 2, batas: { sheet: 'Rincian Durasi', kolom: 8 } },
+  batch: { sheet: 'Input Data', barisAwal: 5, jmlKolom: 30, kolomId: 31, pemisah: true, kolomTanggal: 2, batas: { sheet: 'Rincian Durasi', kolom: 8 } },
   ukuran: { sheet: 'Ukuran PN', barisAwal: 5, jmlKolom: 13, kolomIdBatch: 14, kolomId: 15, pemisah: false, kolomTanggal: 1, batas: { sheet: 'Rincian PN', kolom: 7 } },
   pisau: { sheet: 'Setting Pisau', barisAwal: 5, jmlKolom: 8, kolomIdBatch: 9, kolomId: 10, pemisah: false, kolomTanggal: 1, batas: { baris: 404 } }
 };
@@ -53,11 +62,11 @@ const RINCIAN = (function () {
   const I = "'Input Data'!", U = "'Ukuran PN'!", SP = "'Setting Pisau'!", RP = "'Rincian PN'!";
   const ada = (s, c) => 'IF(' + s + c + '{r}="","",' + s + c + '{r})';
   const sel = (a, b) => 'IF(AND(ISNUMBER(' + I + a + '{r}),ISNUMBER(' + I + b + '{r})),' + I + b + '{r}-' + I + a + '{r},"")';
-  const pn = c => 'IF(' + I + 'AD{r}="","",IF(COUNTIFS(' + RP + '$O$5:$O$404,' + I + 'AD{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$O$5:$O$404,' + I + 'AD{r})))';
+  const pn = c => 'IF(' + I + 'AE{r}="","",IF(COUNTIFS(' + RP + '$O$5:$O$404,' + I + 'AE{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$O$5:$O$404,' + I + 'AE{r})))';
   return {
     durasi: {
       sheet: 'Rincian Durasi', sumber: 'Input Data', awal: 5, akhir: 204,
-      catatan: 'Satu baris untuk satu batch, nomor barisnya sama dengan Input Data. Semua kolom berisi rumus, jangan diisi tangan. Huruf di judul kolom adalah kolom jam di Input Data, misalnya J = Loading.',
+      catatan: 'Satu baris untuk satu batch, nomor barisnya sama dengan Input Data. Semua kolom berisi rumus, jangan diisi tangan. Huruf di judul kolom adalah kolom jam di Input Data, misalnya J = Loading. Angka berwarna merah tidak dihitung (lihat kolom Tidak dihitung).',
       kolom: [
         { k: 'no', h: 'No', f: ada(I, 'A') },
         { k: 'tgl', h: 'Tanggal', f: ada(I, 'B'), t: 'd' },
@@ -94,11 +103,12 @@ const RINCIAN = (function () {
         { k: 'off', h: 'Batch off sampai packing total (W → AA)', f: sel('W', 'AA'), t: 'm', g: 'Batch off sampai packing' },
         { k: 'conveyor', h: 'Di conveyor (W → Z)', f: sel('W', 'Z'), t: 'm', g: 'Batch off sampai packing' },
         { k: 'packing', h: 'Packing (Z → AA)', f: sel('Z', 'AA'), t: 'm', g: 'Batch off sampai packing' },
-        { k: 'jarak', h: 'Jarak antar batch (O batch ini dikurangi O batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + I + 'O{r}),ISNUMBER(' + I + 'O{p}),' + I + 'B{r}=' + I + 'B{p},' + I + 'C{r}=' + I + 'C{p},' + I + 'D{r}=' + I + 'D{p}),' + I + 'O{r}-' + I + 'O{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'jarak', h: 'Jarak antar batch (J Loading batch ini dikurangi J batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + I + 'J{r}),ISNUMBER(' + I + 'J{p}),' + I + 'B{r}=' + I + 'B{p},' + I + 'C{r}=' + I + 'C{p},' + I + 'D{r}=' + I + 'D{p}),' + I + 'J{r}-' + I + 'J{p},"")', t: 'm', g: 'Cycle line' },
         { k: 'jarakTipe', h: 'Jarak antar batch tipe sama', f: 'IF(AND(ISNUMBER(AJ{r}),' + I + 'E{r}=' + I + 'E{p}),AJ{r},"")', t: 'm', g: 'Cycle line' },
         { k: 'kgPrev', h: 'kg batch sebelumnya', f: 'IF(ISNUMBER(AJ{r}),' + I + 'F{p},"")', g: 'Cycle line' },
         { k: 'sirine', h: 'Selisih Loading dan Sirine (I → J)', f: sel('I', 'J'), t: 'm' },
-        { k: 'id', h: 'ID Batch', f: ada(I, 'AD') }
+        { k: 'id', h: 'ID Batch', f: ada(I, 'AE') },
+        { k: 'tidak', h: 'Tidak dihitung', f: ada(I, 'AC') }
       ]
     },
     pn: {
@@ -159,7 +169,7 @@ function doPost(e) {
     }
 
     if (d.action === 'upsert') {
-      const batch = (d.rows || []).map(r => ({ id: r.key, nilai: ubahBatch(r.values), manual: r.manual || [] }));
+      const batch = (d.rows || []).map(r => ({ id: r.key, nilai: ubahBatch(batchBaru(r.values)), manual: r.manual || [] }));
       const ukuran = (d.sizes || []).map(r => { const u = ukuranBaru(r); return { id: r.key, idBatch: r.batchKey, nilai: ubahUkuran(u.values), manual: u.manual }; });
       const pisau = (d.knives || []).map(r => ({ id: r.key, idBatch: r.batchKey, nilai: ubahPisau(r.values) }));
       // Cek muat dulu di ketiga sheet sebelum menulis apa pun
@@ -184,10 +194,10 @@ function doPost(e) {
 
 // Pastikan kolom sheet sesuai versi ini sebelum menulis, supaya data tidak masuk ke kolom yang salah
 function cekSusunan(shB, shU, shP) {
-  const cek = [[shB, 4, TUJUAN.batch.kolomId, 'ID Batch'], [shU, 4, 8, 'kg'], [shU, 4, TUJUAN.ukuran.kolomIdBatch, 'ID Batch'], [shU, 4, TUJUAN.ukuran.kolomId, 'ID P/N'], [shP, 4, TUJUAN.pisau.kolomIdBatch, 'ID Batch']];
+  const cek = [[shB, 4, TUJUAN.batch.kolomId, 'ID Batch'], [shB, 4, 29, 'Tidak dihitung'], [shU, 4, 8, 'kg'], [shU, 4, TUJUAN.ukuran.kolomIdBatch, 'ID Batch'], [shU, 4, TUJUAN.ukuran.kolomId, 'ID P/N'], [shP, 4, TUJUAN.pisau.kolomIdBatch, 'ID Batch']];
   for (const [sh, r, c, isi] of cek) {
     const v = String(sh.getRange(r, c).getValue()).trim();
-    if (v !== isi) return 'Susunan sheet ' + sh.getName() + ' belum sesuai versi ini (' + hurufKolom(c) + r + ' berisi "' + v + '", seharusnya "' + isi + '"). Jalankan fungsi pasangKg di Apps Script.';
+    if (v !== isi) return 'Susunan sheet ' + sh.getName() + ' belum sesuai versi ini (' + hurufKolom(c) + r + ' berisi "' + v + '", seharusnya "' + isi + '"). Jalankan fungsi ' + (hurufKolom(c) + r === 'AC4' || sh.getName() === 'Input Data' ? 'pasangTidakDihitung' : 'pasangKg') + ' di Apps Script.';
   }
   return '';
 }
@@ -214,12 +224,12 @@ function angka(x) {
 }
 
 // Input Data: 0 No, 1 Tanggal, 2 Sesi, 3 Line, 4 Tipe, 5 kg/batch, 6 Jumlah P/N, 7 Ukuran,
-// 8 sampai 26 jam titik pengamatan, 27 Catatan, 28 Jumlah Setting Pisau
+// 8 sampai 26 jam titik pengamatan, 27 Catatan, 28 Tidak dihitung, 29 Jumlah Setting Pisau
 function ubahBatch(v) {
   return v.map((x, j) => {
     if (x === '' || x === null || x === undefined) return '';
     if (j === 1) return serialTanggal(x);
-    if (j === 0 || j === 5 || j === 6 || j === 28) return angka(x);
+    if (j === 0 || j === 5 || j === 6 || j === 29) return angka(x);
     if (j >= 8 && j <= 26) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
     return typeof x === 'string' ? teks(x) : x;
   });
@@ -235,6 +245,11 @@ function ubahUkuran(v) {
     if (j >= 9 && j <= 12) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
     return typeof x === 'string' ? teks(x) : x;
   });
+}
+// Aplikasi versi lama mengirim 29 kolom tanpa Tidak dihitung: disisipkan kolom kosong
+function batchBaru(v) {
+  v = v || [];
+  return v.length === 29 ? v.slice(0, 28).concat([''], v.slice(28)) : v;
 }
 // Aplikasi versi lama mengirim 10 kolom tanpa kg dan jam timbang: disusun ke 13 kolom
 function ukuranBaru(r) {
@@ -466,8 +481,12 @@ function pasangRincian() {
   shP.deleteColumns(9, 1);
   shU.deleteColumns(11, 8);
   shB.deleteColumns(30, 11);
-  shB.getRange('AD4').setValue('ID Batch');
   shP.getRange('J4').setValue('ID Setting');
+  // Kolom Tidak dihitung setelah Catatan, sama dengan hasil pasangTidakDihitung. ID Batch jadi kolom AE.
+  shB.insertColumnsAfter(28, 1);
+  shB.getRange('AC4').setValue('Tidak dihitung');
+  shB.getRange('AE4').setValue('ID Batch');
+  shB.getRange(5, 29, 200, 1).setNumberFormat('General').setBackground(WARNA_ISIAN);
   // Kolom kg dan jam timbang di Ukuran PN, sama dengan hasil pasangKg. ID Batch dan ID P/N jadi kolom N dan O.
   shU.insertColumnsBefore(8, 1);
   shU.insertColumnsAfter(9, 2);
@@ -481,8 +500,9 @@ function pasangRincian() {
   // getIndex dimulai dari 1, insertSheet dari 0: jadi sheet baru masuk tepat setelah Setting Pisau
   isiSheetRincian(ss, 'pn', shP.getIndex());
   isiSheetRincian(ss, 'durasi', shP.getIndex());
-  // 4. Hasil mengambil dari Rincian Durasi
-  ubahH.forEach(([r, c, y]) => shH.getRange(r, c).setFormula(y));
+  // 4. Hasil mengambil dari Rincian Durasi, tanpa angka yang ditandai tidak dihitung
+  pasangWarnaTidak(ss.getSheetByName(RINCIAN.durasi.sheet));
+  ubahH.forEach(([r, c, y]) => shH.getRange(r, c).setFormula(tambahTanda(y)));
   // 5. Keterangan
   shB.getRange('A1').setValue('Diisi otomatis oleh aplikasi, satu baris untuk satu batch kneader. Sel kuning terang adalah jam yang diisi manual. Durasi ada di sheet Rincian Durasi, baris yang sama.');
   shU.getRange('A1').setValue(CATATAN_UKURAN);
@@ -535,6 +555,195 @@ function pasangKg() {
   tulisRincian(shD, 'durasi');
   shU.getRange('A1').setValue(CATATAN_UKURAN);
   const pesan = 'Selesai: kolom kg dan jam timbang dipasang.';
+  console.log(pesan);
+  return pesan;
+}
+
+/* ---------- tidak dihitung ---------- */
+
+// Kata di kolom Tidak dihitung untuk tiap kelompok kolom Rincian Durasi
+const TANDA_GRUP = { 'Kneader': ['Kneader'], 'Transfer': ['Transfer'], 'Open Mill': ['Open Mill'], 'Callender': ['Callender'], 'Sleeting': ['Sleeting'], 'Per P/N': ['Callender', 'Sleeting'], 'Batch off sampai packing': ['Packing'], 'Cycle line': ['Jarak'] };
+function tandaKolom(c) {
+  if (c.k === 'sirine') return ['Kneader'];
+  return TANDA_GRUP[c.g] || [];
+}
+const WARNA_TIDAK = '#f8cbad';
+
+// Warna merah otomatis untuk angka yang ditandai tidak dihitung
+function pasangWarnaTidak(sh) {
+  const R = RINCIAN.durasi, tid = kolomRincian('durasi', 'tidak'), n = R.akhir - R.awal + 1;
+  const kata = {};
+  R.kolom.forEach((c, j) => tandaKolom(c).forEach(t => { (kata[t] = kata[t] || []).push(j + 1); }));
+  const aturan = sh.getConditionalFormatRules().filter(a => !a.getBooleanCondition || !a.getBooleanCondition() || String((a.getBooleanCondition().getCriteriaValues() || [])[0] || '').indexOf('$' + tid + R.awal + ')') < 0);
+  Object.keys(kata).forEach(t => {
+    aturan.push(SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied('=ISNUMBER(SEARCH("' + t + '",$' + tid + R.awal + '))')
+      .setBackground(WARNA_TIDAK)
+      .setRanges(kata[t].map(j => sh.getRange(R.awal, j, n, 1)))
+      .build());
+  });
+  sh.setConditionalFormatRules(aturan);
+}
+
+/** Tambahkan syarat "tidak ditandai" ke rumus Hasil yang mengambil dari Rincian Durasi. */
+function tambahTanda(f) {
+  f = String(f);
+  if (f.indexOf('SEARCH(') >= 0) return f;
+  const R = RINCIAN.durasi, tid = kolomRincian('durasi', 'tidak');
+  const kunci = {};
+  R.kolom.forEach((c, j) => { kunci[hurufKolom(j + 1)] = c; });
+  const rentang = n => "'" + R.sheet + "'!$" + tid + '$' + R.awal + ':$' + tid + '$' + n;
+  const satu = h => { const c = kunci[h], t = c ? tandaKolom(c) : []; return t.length === 1 ? t[0] : null; };
+  f = f.replace(/ISNUMBER\('Rincian Durasi'!\$([A-Z]+)\$\d+:\$\1\$(\d+)\)/g, (m, h, n) => {
+    const t = satu(h);
+    return t ? m + '*ISERROR(SEARCH("' + t + '",' + rentang(n) + '))' : m;
+  });
+  f = f.replace(/SUMIFS\('Rincian Durasi'!\$([A-Z]+)\$\d+:\$\1\$(\d+)((?:,[^,()]+,[^,()]+)*)\)/g, (m, h, n, sisa) => {
+    const t = satu(h);
+    return t ? m.slice(0, -1) + ',' + rentang(n) + ',"<>*' + t + '*")' : m;
+  });
+  return f;
+}
+
+/**
+ * Jalankan sekali dari editor Apps Script setelah pasangKg.
+ * Input Data dapat kolom Tidak dihitung (AC) setelah Catatan, kolom di kanannya bergeser.
+ * Rincian Durasi ditulis ulang: Jarak antar batch dari Loading ke Loading, kolom Tidak dihitung,
+ * dan warna merah. Rumus Hasil tidak menghitung angka yang ditandai. Data mentah tidak disentuh.
+ */
+function pasangTidakDihitung() {
+  const ss = SpreadsheetApp.getActive();
+  const shB = ss.getSheetByName('Input Data'), shD = ss.getSheetByName(RINCIAN.durasi.sheet), shH = ss.getSheetByName('Hasil');
+  if (!shB || !shD) throw new Error('Sheet Input Data atau Rincian Durasi tidak ditemukan.');
+  if (String(shB.getRange('AC4').getValue()).trim() === 'Tidak dihitung') throw new Error('Kolom Tidak dihitung sudah ada, tidak ada yang diubah.');
+  const cek = (sh, a1, isi) => {
+    const v = String(sh.getRange(a1).getValue()).trim();
+    if (v !== isi) throw new Error('Susunan ' + sh.getName() + ' tidak sesuai: ' + a1 + ' berisi "' + v + '", seharusnya "' + isi + '". Tidak ada yang diubah.');
+  };
+  cek(shB, 'AB4', 'Catatan');
+  cek(shB, 'AC4', 'Jumlah Setting Pisau');
+  cek(shB, 'AD4', 'ID Batch');
+  cek(shD, 'AN4', 'ID Batch');
+  // 1. Simpan rumus Hasil yang baru
+  const ubahH = [];
+  if (shH) {
+    shH.getDataRange().getFormulas().forEach((row, i) => row.forEach((x, j) => {
+      if (x && x.indexOf("'Rincian Durasi'!") >= 0) { const y = tambahTanda(x); if (y !== x) ubahH.push([i + 1, j + 1, y]); }
+    }));
+  }
+  // 2. Kolom baru di Input Data
+  shB.insertColumnsAfter(28, 1);
+  shB.getRange('AC4').setValue('Tidak dihitung');
+  shB.getRange(5, 29, 200, 1).setNumberFormat('General').setBackground(WARNA_ISIAN);
+  // 3. Rincian Durasi ditulis ulang, lalu warna merah
+  tulisRincian(shD, 'durasi');
+  pasangWarnaTidak(shD);
+  // 4. Hasil
+  ubahH.forEach(([r, c, y]) => shH.getRange(r, c).setFormula(y));
+  // 5. Panduan
+  const ganti = (n, a1, lama, baru) => { const sh = ss.getSheetByName(n); if (sh && String(sh.getRange(a1).getValue()) === lama) sh.getRange(a1).setValue(baru); };
+  ganti('2 Titik Pengamatan', 'D13', 'Awal Durasi Kneader', 'Awal Durasi Kneader, Jarak antar Batch');
+  ganti('2 Titik Pengamatan', 'D18', 'Akhir Durasi Karet Nyangkut, awal Durasi Open Mill, Jarak antar Batch', 'Akhir Durasi Karet Nyangkut, awal Durasi Open Mill');
+  ganti('4 Olah Data', 'B12', 'Masuk Open Mill batch ini dikurangi Masuk Open Mill batch sebelumnya, hanya kalau Tanggal, Sesi, dan Line sama', 'Loading batch ini dikurangi Loading batch sebelumnya, hanya kalau Tanggal, Sesi, dan Line sama');
+  shB.getRange('A1').setValue('Diisi otomatis oleh aplikasi, satu baris untuk satu batch kneader. Sel kuning terang adalah jam yang diisi manual. Kolom Tidak dihitung berisi proses yang tidak ikut dihitung. Durasi ada di sheet Rincian Durasi, baris yang sama.');
+  const pesan = 'Selesai: kolom Tidak dihitung dipasang, ' + ubahH.length + ' rumus Hasil disesuaikan.';
+  console.log(pesan);
+  return pesan;
+}
+
+/* ---------- sheet Hasil ---------- */
+
+/**
+ * Jalankan dari editor Apps Script untuk menyusun ulang sheet Hasil.
+ * Line dan Tipe terisi otomatis dari Input Data. Tabel Per tipe memanjang ke bawah (100 baris),
+ * tabel Per line ada di sebelah kanannya dengan jeda 3 kolom, keterangan di atas.
+ * Angka dihitung dengan rumus yang sama seperti sebelumnya: median, dan angka yang ditandai tidak dihitung dilewati.
+ * Jam kerja efektif per hari yang sudah diisi tetap dipakai. Data di sheet lain tidak disentuh.
+ */
+const HASIL = { baris: 100, mulai: 14, kolomLine: 18 };
+function pasangHasil() {
+  const ss = SpreadsheetApp.getActive();
+  const sh = ss.getSheetByName('Hasil') || ss.insertSheet('Hasil');
+  if (!ss.getSheetByName(RINCIAN.durasi.sheet)) throw new Error('Sheet Rincian Durasi belum ada. Jalankan pasangRincian dulu.');
+  // Jam kerja per hari: ambil dari susunan lama atau baru
+  let jam = 8;
+  [['A4', 'C4']].forEach(([l, v]) => { if (String(sh.getRange(l).getValue()).indexOf('Jam kerja') === 0 && Number(sh.getRange(v).getValue()) > 0) jam = Number(sh.getRange(v).getValue()); });
+  const R = RINCIAN.durasi, a = HASIL.mulai, z = HASIL.mulai + HASIL.baris - 1;
+  const ID = "'Input Data'!", RD = "'" + R.sheet + "'!";
+  const rg = (q, h) => q + '$' + h + '$5:$' + h + '$204';
+  const tid = rg(RD, kolomRincian('durasi', 'tidak'));
+  const med = (k, r) => {
+    const col = rg(RD, kolomRincian('durasi', k)), tok = tandaKolom(R.kolom.find(c => c.k === k))[0];
+    return '=IF($A' + r + '="","",ARRAYFORMULA(IFERROR(MEDIAN(IF((' + rg(ID, 'D') + '=$A' + r + ')*(' + rg(ID, 'E') + '=$B' + r + ')*ISNUMBER(' + col + ')' +
+      (tok ? '*ISERROR(SEARCH("' + tok + '",' + tid + '))' : '') + ',' + col + ')),"")))';
+  };
+  const kolom = [
+    ['Line', null], ['Tipe', null],
+    ['kg/batch', r => '=IF($A' + r + '="","",IFERROR(AVERAGEIFS(' + rg(ID, 'F') + ',' + rg(ID, 'D') + ',$A' + r + ',' + rg(ID, 'E') + ',$B' + r + '),""))', '0'],
+    ['Jumlah batch', r => '=IF($A' + r + '="","",COUNTIFS(' + rg(ID, 'D') + ',$A' + r + ',' + rg(ID, 'E') + ',$B' + r + '))', '0'],
+    ['Jarak antar Batch (mnt:dtk)', r => med('jarakTipe', r), '[m]:ss'],
+    ['Batch/jam', r => '=IF(N(E' + r + ')=0,"",1/(E' + r + '*24))', '0.0'],
+    ['Kapasitas (kg/jam)', r => '=IF(OR(F' + r + '="",C' + r + '=""),"",F' + r + '*C' + r + ')', '0'],
+    ['Durasi Kneader (mnt:dtk)', r => med('kneader', r), '[m]:ss'],
+    ['Durasi Transfer (mnt:dtk)', r => med('transfer', r), '[m]:ss'],
+    ['Durasi Karet Nyangkut (mnt:dtk)', r => med('nyangkut', r), '[m]:ss'],
+    ['Durasi Open Mill (mnt:dtk)', r => med('om', r), '[m]:ss'],
+    ['Durasi Callender (mnt:dtk)', r => med('cal', r), '[m]:ss'],
+    ['Durasi Sleeting (mnt:dtk)', r => med('sl', r), '[m]:ss'],
+    ['Durasi Batch Off sampai Packing (mnt:dtk)', r => med('off', r), '[m]:ss'],
+    ['Selisih Loading dan Sirine (mnt:dtk)', r => med('sirine', r), '[m]:ss']
+  ];
+  const L = HASIL.kolomLine, hl = c => hurufKolom(L + 1 + c);
+  const kolomL = [
+    ['Line', null],
+    ['Kapasitas, rata rata tipe (kg/jam)', r => '=IF($' + hl(0) + r + '="","",IFERROR(AVERAGEIFS($G$' + a + ':$G$' + z + ',$A$' + a + ':$A$' + z + ',$' + hl(0) + r + '),""))', '#,##0'],
+    ['Output per hari, rata rata tipe (kg)', r => '=IF(' + hl(1) + r + '="","",' + hl(1) + r + '*$C$4)', '#,##0'],
+    ['Kapasitas, lintas tipe (kg/jam)', r => '=IF($' + hl(0) + r + '="","",IFERROR(SUMIFS(' + rg(RD, kolomRincian('durasi', 'kgPrev')) + ',' + rg(ID, 'D') + ',$' + hl(0) + r + ',' + tid + ',"<>*Jarak*")/(SUMIFS(' + rg(RD, kolomRincian('durasi', 'jarak')) + ',' + rg(ID, 'D') + ',$' + hl(0) + r + ',' + tid + ',"<>*Jarak*")*24),""))', '#,##0'],
+    ['Output per hari, lintas tipe (kg)', r => '=IF(' + hl(3) + r + '="","",' + hl(3) + r + '*$C$4)', '#,##0']
+  ];
+  sh.clear();
+  sh.setFrozenRows(0);
+  const butuhKolom = L + kolomL.length;
+  if (sh.getMaxColumns() < butuhKolom) sh.insertColumnsAfter(sh.getMaxColumns(), butuhKolom - sh.getMaxColumns());
+  if (sh.getMaxRows() < z) sh.insertRowsAfter(sh.getMaxRows(), z - sh.getMaxRows());
+  sh.getRange('A1').setValue('Hasil').setFontWeight('bold').setFontSize(14);
+  sh.getRange('A2').setValue('Line dan Tipe terisi otomatis dari Input Data. Semua kolom terhitung otomatis, jangan diisi tangan.');
+  sh.getRange('A4').setValue('Jam kerja efektif per hari');
+  sh.getRange('C4').setValue(jam).setBackground(WARNA_ISIAN);
+  sh.getRange('D4').setValue('jam (contoh 07.00 sampai 16.00, istirahat 1 jam)');
+  sh.getRange('A6').setValue('Keterangan').setFontWeight('bold');
+  sh.getRange(7, 1, 4, 1).setValues([
+    ['Rata rata tipe: dipakai untuk line yang tipenya tetap. Kapasitas line = rata rata kapasitas tipe di tabel Per tipe.'],
+    ['Lintas tipe: dipakai untuk line yang sering ganti tipe. Total kg batch dibagi total jarak antar batch, dikali 60, jadi waktu ganti tipe ikut terhitung.'],
+    ['Jarak antar Batch (Loading ke Loading) dan semua durasi di tabel Per tipe memakai median. Angka yang ditandai tidak dihitung dilewati.'],
+    ['Kalau hasilnya kosong, berarti datanya belum cukup (misalnya hanya 1 batch untuk tipe itu).']
+  ]);
+  sh.getRange(a - 2, 1).setValue('Per tipe').setFontWeight('bold');
+  sh.getRange(a - 2, L + 1).setValue('Per line').setFontWeight('bold');
+  const judul = (c0, k) => sh.getRange(a - 1, c0, 1, k.length).setValues([k.map(x => x[0])]).setFontWeight('bold').setBackground('#d9e1f2').setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  judul(1, kolom);
+  judul(L + 1, kolomL);
+  sh.setRowHeight(a - 1, 48);
+  // Daftar otomatis: line dan tipe unik, urut per line
+  sh.getRange(a, 1).setFormula('=IFERROR(SORT(UNIQUE(FILTER(' + ID + 'D5:E204,(' + ID + 'D5:D204<>"")*(' + ID + 'E5:E204<>""))),1,TRUE),"")');
+  sh.getRange(a, L + 1).setFormula('=IFERROR(SORT(UNIQUE(FILTER(' + ID + 'D5:D204,' + ID + 'D5:D204<>""))),"")');
+  const isi = (c0, daftar, n) => daftar.forEach(([, f, fmt], j) => {
+    if (!f) return;
+    const rumus = [];
+    for (let r = a; r < a + n; r++) rumus.push([f(r)]);
+    sh.getRange(a, c0 + j, n, 1).setFormulas(rumus).setNumberFormat(fmt);
+  });
+  isi(1, kolom, HASIL.baris);
+  isi(L + 1, kolomL, 10);
+  sh.getRange(a, 1, HASIL.baris, kolom.length).setBackground('#ededed');
+  sh.getRange(a, L + 1, 10, kolomL.length).setBackground('#ededed');
+  sh.setColumnWidth(1, 90); sh.setColumnWidth(2, 190);
+  for (let c = 3; c <= kolom.length; c++) sh.setColumnWidth(c, 95);
+  for (let c = kolom.length + 1; c <= L; c++) sh.setColumnWidth(c, 30);
+  sh.setColumnWidth(L + 1, 90);
+  for (let c = L + 2; c <= L + kolomL.length; c++) sh.setColumnWidth(c, 120);
+  sh.setFrozenRows(a - 1);
+  const pesan = 'Selesai: sheet Hasil disusun ulang, Per tipe ' + HASIL.baris + ' baris, Per line di kolom ' + hurufKolom(L + 1) + '.';
   console.log(pesan);
   return pesan;
 }

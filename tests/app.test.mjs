@@ -99,8 +99,8 @@ test('salinan Excel punya kolom sesuai template', async () => {
   await page.click('#b-copyh');
   const [head] = (await page.evaluate(() => navigator.clipboard.readText())).split('\n');
   const h = head.split('\t');
-  assert.equal(h.length, 29);
-  assert.deepEqual([h[0], h[7], h[8], h[13], h[27], h[28]], ['No', 'Ukuran', 'Sirine Open Mill', 'Transfer Selesai', 'Catatan', 'Jumlah Setting Pisau']);
+  assert.equal(h.length, 30);
+  assert.deepEqual([h[0], h[7], h[8], h[13], h[27], h[28], h[29]], ['No', 'Ukuran', 'Sirine Open Mill', 'Transfer Selesai', 'Catatan', 'Tidak dihitung', 'Jumlah Setting Pisau']);
 });
 
 test('data terkirim ke Sheet setelah dipencet', async () => {
@@ -275,7 +275,7 @@ test('riwayat: tombol baru muncul setelah pengamatan dipencet, lalu unduh Excel'
   for (const n of ['Input Data', 'Ukuran PN', 'Setting Pisau', 'Rincian Durasi', 'Rincian PN']) assert.ok(txt.includes('name="' + n + '"'));
   assert.match(txt, /<c r="J5" s="4">/, 'Loading manual berwarna kuning');
   assert.match(txt, /<c r="K5" s="3">/, 'Start Timer Kneader dipencet biasa, tanpa warna');
-  assert.match(txt, /<c r="AD5" t="inlineStr"><is><t xml:space="preserve">[^<]+:[^<]+<\/t>/, 'ID Batch di kolom AD');
+  assert.match(txt, /<c r="AE5" t="inlineStr"><is><t xml:space="preserve">[^<]+:[^<]+<\/t>/, 'ID Batch di kolom AE');
   assert.match(txt, /<c r="I5" s="5"><f>IF\(AND\(ISNUMBER\('Input Data'!J5\),ISNUMBER\('Input Data'!K5\)\),'Input Data'!K5-'Input Data'!J5,&quot;&quot;\)<\/f>/, 'rumus Loading di Rincian Durasi');
   assert.match(txt, /fullCalcOnLoad="1"/);
   await page.click('[data-h=tog]');
@@ -446,4 +446,237 @@ test('riwayat: pengamatan kosong dibuang, tidak ada tulisan NaN', async () => {
   assert.doesNotMatch(teks, /NaN/);
   assert.equal(await page.locator('#hist .hcard').count(), 2, 'yang berisi dan yang sedang dibuka');
   assert.match(teks, /Belum ada isinya/);
+});
+
+/* ---------- sheet Laporan ---------- */
+// Baca isi file .xlsx (zip tanpa kompresi) jadi { nama file: isi }
+function bacaZip(buf) {
+  const out = {};
+  let i = 0;
+  while (buf.readUInt32LE(i) === 0x04034b50) {
+    const n = buf.readUInt32LE(i + 18), ln = buf.readUInt16LE(i + 26), lx = buf.readUInt16LE(i + 28);
+    const nama = buf.toString('utf8', i + 30, i + 30 + ln);
+    out[nama] = buf.toString('utf8', i + 30 + ln + lx, i + 30 + ln + lx + n);
+    i += 30 + ln + lx + n;
+  }
+  return out;
+}
+// Sel per sheet: { A1: { v, f, t } }
+function sel(xml) {
+  const c = {};
+  for (const m of xml.matchAll(/<c r="([A-Z]+\d+)"([^>]*?)(?:\/>|>([\s\S]*?)<\/c>)/g)) {
+    const isi = m[3] || '', f = isi.match(/<f[^>]*>([\s\S]*?)<\/f>/), v = isi.match(/<v>([\s\S]*?)<\/v>/), t = isi.match(/<t[^>]*>([\s\S]*?)<\/t>/);
+    c[m[1]] = { f: f && f[1].replace(/&quot;/g, '"').replace(/&amp;/g, '&'), v: v ? v[1] : null, t: t ? t[1] : null };
+  }
+  return c;
+}
+async function unduhLaporan() {
+  await page.click('[data-tab=riwayat]');
+  await page.locator('[data-h=tog]').first().click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-h=xlsx]')]);
+  const z = bacaZip(fs.readFileSync(await dl.path()));
+  return { z, lap: sel(z['xl/worksheets/sheet1.xml']), inp: sel(z['xl/worksheets/sheet2.xml']) };
+}
+// Baris di Laporan yang kolom A-nya berisi teks tertentu (dicari mulai baris tertentu)
+const barisLap = (lap, teks, dari = 1) => { for (let r = dari; r < 80; r++) if (lap['A' + r] && lap['A' + r].t === teks) return r; return null; };
+// Hitungan manual dari jam di Input Data (pecahan hari)
+const jam = (inp, k, r) => (inp[k + r] && inp[k + r].v != null ? Number(inp[k + r].v) : null);
+function selisih(inp, a, b) {
+  const out = [];
+  for (let r = 5; inp['AE' + r]; r++) { const x = jam(inp, a, r), y = jam(inp, b, r); if (x != null && y != null) out.push(y - x); }
+  return out;
+}
+const rata = a => a.reduce((x, y) => x + y, 0) / a.length;
+const dekat = (a, b, pesan) => assert.ok(Math.abs(Number(a) - b) < 1e-9, pesan + ': ' + a + ' vs ' + b);
+async function pakaiJam() {
+  await page.clock.install({ time: new Date('2026-12-21T08:00:00') });
+  await page.reload();
+}
+async function majuPencet(kali, detik = 37) {
+  for (let i = 0; i < kali; i++) { if (await page.locator('#b-next.fin').count()) break; await page.clock.fastForward(detik * 1000); await page.click('#b-next'); }
+}
+
+// Kolom data di tabel Laporan: median selalu kolom B (1 P/N atau semua), kolom G untuk lebih dari 1 P/N
+const blokTipe = (lap, tipe) => { for (let r = 1; r < 400; r++) if (lap['A' + r] && lap['A' + r].t && lap['A' + r].t.startsWith(tipe + ' (')) return r; return null; };
+const cariSetelah = (lap, teks, dari) => barisLap(lap, teks, dari);
+function cekRumusLaporan(lap) {
+  for (const [ref, c] of Object.entries(lap)) {
+    if (!c.f) continue;
+    assert.doesNotMatch(c.f, /MINIFS|MAXIFS|\bLET\(|FILTER\(/, 'fungsi yang tidak ada di Excel lama: ' + ref);
+    assert.notEqual(c.v, '#DIV/0!', ref);
+  }
+}
+// Median manual dari jam di Input Data, untuk baris dengan tipe tertentu
+const median = a => { const b = a.slice().sort((x, y) => x - y), m = b.length >> 1; return b.length % 2 ? b[m] : (b[m - 1] + b[m]) / 2; };
+function nilaiTipe(inp, tipe, a, b, saring = () => true) {
+  const out = [];
+  for (let r = 5; inp['AE' + r]; r++) if (inp['E' + r] && inp['E' + r].t === tipe && saring(r)) { const x = jam(inp, a, r), y = jam(inp, b, r); if (x != null && y != null) out.push(y - x); }
+  return out;
+}
+
+test('Laporan: satu batch saja', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'TIPE A');
+  await page.click('#b-sir');
+  await majuPencet(30);
+  const { z, lap, inp } = await unduhLaporan();
+  assert.match(z['xl/workbook.xml'], /<sheets><sheet name="Laporan" sheetId="1"/, 'Laporan paling depan');
+  const x1 = z['xl/worksheets/sheet1.xml'];
+  assert.match(x1, /tabSelected="1"/);
+  assert.match(x1, /orientation="landscape" fitToWidth="1" fitToHeight="0"/);
+  assert.match(x1, /showGridLines="0"/);
+  assert.equal(lap.A1.t, 'Laporan Time Study');
+  assert.equal(lap.B6.v, '1', 'jumlah batch');
+  const blok = blokTipe(lap, 'TIPE A');
+  assert.ok(blok, 'blok TIPE A');
+  const kn = nilaiTipe(inp, 'TIPE A', 'J', 'M'), r = cariSetelah(lap, 'Kneader', blok);
+  dekat(lap['B' + r].v, kn[0], 'median');
+  dekat(lap['C' + r].v, kn[0], 'rata rata');
+  assert.equal(lap['F' + r].v, '1');
+  assert.match(lap['B' + r].f, /MEDIAN\(IF\(/);
+  assert.match(x1, new RegExp('<c r="B' + r + '" s="18"><f t="array" ref="B' + r + '">'), 'rumus array, median berwarna biru');
+  for (const sub of ['Loading', 'Proses kneader', 'Keluarin karet']) assert.ok(cariSetelah(lap, sub, blok), sub);
+  const om = cariSetelah(lap, 'Open Mill', blok);
+  dekat(lap['B' + om].v, nilaiTipe(inp, 'TIPE A', 'O', 'T')[0], 'open mill 1 P/N');
+  assert.equal(lap['G' + om].v, null, 'tidak ada batch lebih dari 1 P/N');
+  const j = cariSetelah(lap, 'Jarak antar batch', blok);
+  assert.equal(lap['B' + j].t, 'Belum ada data');
+  assert.equal(barisLap(lap, 'Sleeting'), null, 'proses tanpa data tidak tampil');
+  assert.ok(barisLap(lap, 'Tidak ada'), 'tidak ada batch yang tidak dihitung');
+  cekRumusLaporan(lap);
+  assert.match(z['xl/worksheets/sheet2.xml'], /<autoFilter ref="A4:AE5"\/>/, 'filter di baris judul Input Data');
+});
+
+test('Laporan: beberapa tipe dihitung terpisah, jarak dari Loading ke Loading', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'TIPE A');
+  await page.click('#b-sir');
+  await majuPencet(10);
+  await page.clock.fastForward(20000);
+  await page.click('#b-sir'); // B2 tipe A
+  await page.click('#btabs [data-i="1"]');
+  await majuPencet(10, 43);
+  await page.clock.fastForward(20000);
+  await page.click('#b-sir'); // B3 tipe B
+  await page.click('#btabs [data-i="2"]');
+  await page.click('[data-a=meta]');
+  await page.fill('[data-f=tipe]', 'TIPE B');
+  await page.click('[data-a=meta]');
+  await majuPencet(5, 41);
+  for (const i of [0, 1, 2]) { await page.click(`#btabs [data-i="${i}"]`); await majuPencet(30); }
+  const { lap, inp } = await unduhLaporan();
+  const a = blokTipe(lap, 'TIPE A'), b = blokTipe(lap, 'TIPE B');
+  assert.ok(a && b && b > a);
+  assert.equal(lap['A' + a].t, 'TIPE A (2 batch)');
+  for (const [blok, nama] of [[a, 'TIPE A'], [b, 'TIPE B']]) {
+    const r = cariSetelah(lap, 'Kneader', blok);
+    dekat(lap['B' + r].v, median(nilaiTipe(inp, nama, 'J', 'M')), 'median kneader ' + nama);
+    assert.match(lap['B' + r].f, new RegExp('="' + nama + '"'));
+  }
+  const ja = cariSetelah(lap, 'Jarak antar batch', a);
+  dekat(lap['B' + ja].v, jam(inp, 'J', 6) - jam(inp, 'J', 5), 'jarak = Loading B2 dikurangi Loading B1');
+  const jb = cariSetelah(lap, 'Jarak antar batch', b);
+  assert.equal(lap['B' + jb].t, 'Belum ada data', 'pergantian tipe tidak dihitung');
+  const ring = barisLap(lap, 'Ringkasan median per tipe');
+  assert.equal(lap['A' + (ring + 3)].t, 'TIPE A');
+  assert.equal(lap['A' + (ring + 4)].t, 'TIPE B');
+  cekRumusLaporan(lap);
+});
+
+test('Laporan: 1 P/N dan lebih dari 1 P/N berdampingan dengan selisih', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'TIPE A');
+  await page.click('#b-sir');
+  await majuPencet(10);
+  await page.click('#b-sir'); // B2
+  await page.click('#btabs [data-i="1"]');
+  await page.click('[data-a=meta]');
+  await page.fill('[data-f=pn]', '2');
+  await page.click('[data-a=meta]');
+  await majuPencet(40, 53);
+  await page.click('#btabs [data-i="0"]');
+  await majuPencet(30);
+  const { lap, inp, z } = await unduhLaporan();
+  const blok = blokTipe(lap, 'TIPE A');
+  const om = cariSetelah(lap, 'Open Mill', blok);
+  const satu = jam(inp, 'T', 5) - jam(inp, 'O', 5), dua = jam(inp, 'T', 6) - jam(inp, 'O', 6);
+  dekat(lap['B' + om].v, satu, '1 P/N di kiri');
+  dekat(lap['G' + om].v, dua, 'lebih dari 1 P/N di kanan');
+  const sec = Math.round(Math.abs(dua - satu) * 86400);
+  assert.equal(lap['L' + om].v, (dua - satu < 0 ? '-' : '+') + Math.floor(sec / 60) + ':' + String(sec % 60).padStart(2, '0'), 'selisih');
+  assert.match(z['xl/worksheets/sheet1.xml'], new RegExp('<c r="G' + om + '" s="18"'), 'median kanan berwarna biru');
+  assert.ok(cariSetelah(lap, 'Durasi P/N', blok), 'rincian khusus lebih dari 1 P/N');
+  cekRumusLaporan(lap);
+});
+
+test('Laporan: line tanpa callender (sleeting)', async () => {
+  await pakaiJam();
+  await observation('Line 3', 'TIPE S', { noCallender: true });
+  await page.click('#b-sir');
+  await majuPencet(30);
+  const { lap, inp } = await unduhLaporan();
+  const blok = blokTipe(lap, 'TIPE S');
+  assert.equal(cariSetelah(lap, 'Callender', blok), null);
+  const r = cariSetelah(lap, 'Sleeting', blok);
+  dekat(lap['B' + r].v, nilaiTipe(inp, 'TIPE S', 'V', 'X')[0], 'sleeting');
+  dekat(lap['B' + cariSetelah(lap, 'Open Mill', blok)].v, nilaiTipe(inp, 'TIPE S', 'O', 'V')[0], 'open mill sampai mulai potong sleeting');
+  cekRumusLaporan(lap);
+});
+
+test('Laporan: jam belum lengkap dan jam manual', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'TIPE C');
+  await page.click('#b-sir');
+  await majuPencet(3);
+  await page.click('.pt[data-k=load] [data-a=more]');
+  await page.fill('.pt[data-k=load] [data-a=man]', '08:00:10');
+  await page.click('.pt[data-k=load] [data-a=mansave]');
+  await majuPencet(1);
+  const { lap, inp } = await unduhLaporan();
+  const blok = blokTipe(lap, 'TIPE C');
+  dekat(lap['B' + cariSetelah(lap, 'Kneader', blok)].v, nilaiTipe(inp, 'TIPE C', 'J', 'M')[0], 'kneader');
+  assert.equal(cariSetelah(lap, 'Transfer', blok), null);
+  const m = cariSetelah(lap, 'Mulai Open Mill: 1 P/N dibandingkan lebih dari 1 P/N', blok);
+  assert.equal(lap['A' + (m + 3)].t, 'Belum ada data');
+  assert.ok(barisLap(lap, 'e. Ada 1 jam yang diisi manual (sel kuning di sheet Input Data dan Ukuran PN).'));
+  cekRumusLaporan(lap);
+});
+
+test('tidak dihitung: tombol ⊘ per proses, terkirim ke Sheet, dilewati di Laporan, merah di Rincian Durasi', async () => {
+  await connect();
+  await pakaiJam();
+  await observation('Line 1', 'TIPE A');
+  await page.click('#b-sir');
+  await majuPencet(10);
+  await page.click('#b-sir');
+  await page.click('#btabs [data-i="1"]');
+  await majuPencet(30, 49);
+  // B2: Transfer dan Jarak tidak dihitung
+  await page.click('[data-a=exg][data-g=om]');
+  await page.click('[data-a=ext][data-t="Transfer"]');
+  await page.fill('[data-exnote]', 'Karet nyangkut di conveyor');
+  await page.click('[data-a=exg][data-g=kn]');
+  await page.click('[data-a=ext][data-t="Jarak"]');
+  assert.ok(await page.locator('[data-a=exg][data-g=kn].on').count(), 'ikon ⊘ merah');
+  assert.match(await page.innerText('#btabs [data-i="1"]'), /⊘/);
+  await page.click('#btabs [data-i="0"]');
+  await majuPencet(30);
+  const kirim = () => mock.log.filter(x => x.action === 'upsert').at(-1);
+  assert.ok(await until(() => { const u = kirim(); return u && u.body.rows.some(r => r.values[28] === 'Jarak, Transfer'); }));
+  const rB2 = kirim().body.rows.find(r => r.values[28] === 'Jarak, Transfer');
+  assert.match(rB2.values[27], /Karet nyangkut di conveyor/, 'alasan masuk Catatan');
+  const { lap, inp, z } = await unduhLaporan();
+  const blok = blokTipe(lap, 'TIPE A');
+  const tr = cariSetelah(lap, 'Transfer', blok);
+  assert.equal(lap['F' + tr].v, '1', 'Transfer B2 tidak dihitung');
+  dekat(lap['B' + tr].v, jam(inp, 'O', 5) - jam(inp, 'M', 5), 'hanya Transfer B1');
+  assert.equal(lap['F' + cariSetelah(lap, 'Kneader', blok)].v, '2', 'Kneader B2 tetap dihitung');
+  assert.equal(lap['B' + cariSetelah(lap, 'Jarak antar batch', blok)].t, 'Belum ada data', 'jarak B1 ke B2 ditandai');
+  const td = barisLap(lap, 'Batch tidak dihitung');
+  assert.deepEqual(['A', 'B', 'C'].map(c => lap[c + (td + 2)].t), ['B2', 'TIPE A', 'Jarak, Transfer']);
+  assert.match(lap['D' + (td + 2)].t, /Karet nyangkut/);
+  assert.equal(inp['AC6'].t, 'Jarak, Transfer', 'kolom Tidak dihitung di Input Data');
+  const rd = z['xl/worksheets/sheet5.xml'];
+  assert.match(rd, /<conditionalFormatting sqref="[^"]*L5:L6[^"]*"><cfRule type="expression" dxfId="0" priority="\d+"><formula>ISNUMBER\(SEARCH\((?:"|&quot;)Transfer(?:"|&quot;),\$AO5\)\)<\/formula>/);
+  cekRumusLaporan(lap);
 });

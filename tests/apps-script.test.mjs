@@ -5,20 +5,21 @@ import { mockSheet, loadCodeGs } from './helpers.mjs';
 import fs from 'node:fs';
 import vm from 'node:vm';
 
-// Kolom sesuai template: Input Data isian A..AC, ID Batch di AD. Ukuran PN isian A..M (kg di H), ID Batch N, ID P/N O.
+// Kolom sesuai template: Input Data isian A..AD (AC Tidak dihitung), ID Batch di AE. Ukuran PN isian A..M (kg di H), ID Batch N, ID P/N O.
 // Setting Pisau isian A..H, ID Batch I, ID Setting J. Rumus ada di Rincian Durasi (kolom H) dan Rincian PN (kolom G).
-const ID_B = 30, ID_U = 15, ID_P = 10;
+const ID_B = 31, ID_U = 15, ID_P = 10;
 
 function setup(rumusSampai = 25, rincian = true) {
-  const B = mockSheet(40, 32, 0, 0);
+  const B = mockSheet(40, 34, 0, 0);
   const U = mockSheet(40, 17, 0, 0);
   const P = mockSheet(410, 12, 0, 0);
-  B.V[4][30] = 'ID Batch';
+  B.V[4][29] = 'Tidak dihitung';
+  B.V[4][31] = 'ID Batch';
   Object.assign(U.V[4], { 8: 'kg', 14: 'ID Batch', 15: 'ID P/N' });
   P.V[4][9] = 'ID Batch';
   const sheets = { 'Input Data': B, 'Ukuran PN': U, 'Setting Pisau': P };
   if (rincian) {
-    sheets['Rincian Durasi'] = mockSheet(40, 40, 8, rumusSampai);
+    sheets['Rincian Durasi'] = mockSheet(40, 42, 8, rumusSampai);
     sheets['Rincian PN'] = mockSheet(40, 14, 7, rumusSampai);
   }
   const { post, ctx } = loadCodeGs(sheets);
@@ -31,6 +32,8 @@ const batchRow = (sid, i, tipe = 'TN', catatan = '') => ({
 });
 const upsert = (sid, n, extra = {}) => ({ action: 'upsert', sid, rows: [...Array(n)].map((_, i) => batchRow(sid, i)), sizes: [], knives: [], ...extra });
 const ids = (S, col) => S.V.slice(5, 20).map(r => r[col]);
+// Tiruan pembuat aturan warna Apps Script
+const aturanTiruan = () => { const a = { whenFormulaSatisfied: f => ((a.f = f), a), setBackground: w => ((a.w = w), a), setRanges: r => ((a.r = r), a), build: () => a }; return a; };
 
 test('ping dan kode rahasia', () => {
   const { post } = setup();
@@ -142,6 +145,7 @@ test('pasangRincian: cek susunan, pindah rumus Hasil, hapus kolom lama, tidak ja
   const sheet = n => ({
     getName: () => n, getIndex: () => urutan.indexOf(n) + 1, getMaxColumns: () => 26, getMaxRows: () => 1000,
     insertColumnsAfter: (c, m) => ops.push(['sisip', n, 'setelah', c, m]), insertColumnsBefore: (c, m) => ops.push(['sisip', n, 'sebelum', c, m]), insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
+    getConditionalFormatRules: () => [], setConditionalFormatRules: a => ops.push(['warna', n, a.length]),
     deleteColumns: (c, m) => ops.push(['hapus', n, c, m]),
     getDataRange: () => ({ getFormulas: () => hasil }),
     getRange: (a, c) => { const r = { getValue: () => (isi[n] || {})[a] || '', setValue: v => (ops.push(['isi', n, a, v]), r), setValues: () => r, setFormulas: () => r,
@@ -150,7 +154,7 @@ test('pasangRincian: cek susunan, pindah rumus Hasil, hapus kolom lama, tidak ja
   const S = {};
   const ss = { getSheetByName: n => urutan.includes(n) ? (S[n] ||= sheet(n)) : null, insertSheet: (n, i) => { urutan.splice(i, 0, n); ops.push(['sheet', n, i]); return (S[n] = sheet(n)); } };
   const src = fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8');
-  const c = { SpreadsheetApp: { getActive: () => ss } };
+  const c = { SpreadsheetApp: { getActive: () => ss, newConditionalFormatRule: aturanTiruan } };
   vm.createContext(c);
   vm.runInContext(src, c);
   isi['Ukuran PN'].S4 = 'salah';
@@ -161,9 +165,11 @@ test('pasangRincian: cek susunan, pindah rumus Hasil, hapus kolom lama, tidak ja
   assert.deepEqual(ops.filter(o => o[0] === 'hapus'), [['hapus', 'Setting Pisau', 9, 1], ['hapus', 'Ukuran PN', 11, 8], ['hapus', 'Input Data', 30, 11]]);
   assert.deepEqual(urutan, ['Input Data', 'Ukuran PN', 'Setting Pisau', 'Rincian Durasi', 'Rincian PN', 'Hasil']);
   const rumus = ops.filter(o => o[0] === 'rumus').map(o => o[4]);
-  assert.deepEqual(rumus, ["=MEDIAN('Rincian Durasi'!$H$5:$H$204)", "=SUMIFS('Rincian Durasi'!$AL$5:$AL$204,'Input Data'!$D$5:$D$204,A21)"]);
+  assert.deepEqual(rumus, ["=MEDIAN('Rincian Durasi'!$H$5:$H$204)", "=SUMIFS('Rincian Durasi'!$AL$5:$AL$204,'Input Data'!$D$5:$D$204,A21,'Rincian Durasi'!$AO$5:$AO$204,\"<>*Jarak*\")"]);
+  assert.deepEqual(ops.filter(o => o[0] === 'sisip' && o[1] === 'Input Data'), [['sisip', 'Input Data', 'setelah', 28, 1]], 'kolom Tidak dihitung ikut dipasang');
+  assert.ok(ops.some(o => o[0] === 'warna' && o[1] === 'Rincian Durasi' && o[2] === 7), 'warna merah untuk 7 kata');
   assert.deepEqual(ops.filter(o => o[0] === 'sisip' && o[1] === 'Ukuran PN'), [['sisip', 'Ukuran PN', 'sebelum', 8, 1], ['sisip', 'Ukuran PN', 'setelah', 9, 2]], 'kolom kg dan timbang ikut dipasang');
-  assert.ok(ops.some(o => o[0] === 'isi' && o[1] === 'Input Data' && o[2] === 'AD4' && o[3] === 'ID Batch'));
+  assert.ok(ops.some(o => o[0] === 'isi' && o[1] === 'Input Data' && o[2] === 'AE4' && o[3] === 'ID Batch'));
   assert.throws(() => vm.runInContext('pasangRincian()', c), /sudah ada/);
 });
 
@@ -199,7 +205,7 @@ test('pasangKg: sisip kolom, tulis ulang rincian, tidak jalan dua kali', () => {
   const ops = [];
   const isi = { 'Ukuran PN': { H4: 'Proses', K4: 'ID Batch', L4: 'ID P/N' }, 'Rincian Durasi': { AE4: 'Lain lain (jalan, dsb)', AF4: 'Batch off sampai packing total (W → AA)' }, 'Rincian PN': {} };
   const sheet = n => ({
-    getName: () => n, getMaxColumns: () => 40, getMaxRows: () => 1000, insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
+    getName: () => n, getMaxColumns: () => 50, getMaxRows: () => 1000, insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
     insertColumnsBefore: (c, m) => ops.push(['sisip', n, 'sebelum', c, m]), insertColumnsAfter: (c, m) => ops.push(['sisip', n, 'setelah', c, m]),
     getRange: (a, c) => { const r = { getValue: () => (isi[n] || {})[a] || '', setValue: v => { ops.push(['isi', n, a, v]); if (typeof a === 'string') (isi[n] ||= {})[a] = v; return r; }, setValues: () => r,
       setFormulas: v => (ops.push(['rumus', n, v.length, v[0].length]), r), setNumberFormat: () => r, setFontWeight: () => r, setBackground: () => r, setWrap: () => r, setVerticalAlignment: () => r }; return r; }
@@ -211,6 +217,109 @@ test('pasangKg: sisip kolom, tulis ulang rincian, tidak jalan dua kali', () => {
   vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), c);
   vm.runInContext('pasangKg()', c);
   assert.deepEqual(ops.filter(o => o[0] === 'sisip'), [['sisip', 'Ukuran PN', 'sebelum', 8, 1], ['sisip', 'Ukuran PN', 'setelah', 9, 2], ['sisip', 'Rincian Durasi', 'setelah', 31, 1]]);
-  assert.deepEqual(ops.filter(o => o[0] === 'rumus'), [['rumus', 'Rincian PN', 400, 16], ['rumus', 'Rincian Durasi', 200, 40]]);
+  assert.deepEqual(ops.filter(o => o[0] === 'rumus'), [['rumus', 'Rincian PN', 400, 16], ['rumus', 'Rincian Durasi', 200, 41]]);
   assert.throws(() => vm.runInContext('pasangKg()', c), /sudah ada/);
+});
+
+test('kolom Tidak dihitung ditulis dari kiriman 30 kolom', () => {
+  const { B, post } = setup();
+  const row = batchRow('A', 0);
+  row.values = [...row.values.slice(0, 28), 'Transfer, Jarak', 0];
+  assert.equal(post({ action: 'upsert', sid: 'A', rows: [row], sizes: [], knives: [] }).ok, true);
+  assert.equal(B.V[6][29], 'Transfer, Jarak');
+  assert.equal(B.V[6][30], 0, 'Jumlah Setting Pisau di AD');
+  assert.equal(B.V[6][31], 'A:b0');
+});
+
+test('kiriman aplikasi lama (29 kolom) tetap masuk ke kolom yang benar', () => {
+  const { B, post } = setup();
+  assert.equal(post(upsert('A', 1)).ok, true);
+  assert.equal(B.V[6][29], '', 'Tidak dihitung kosong');
+  assert.equal(B.V[6][30], 0);
+  assert.equal(B.V[6][31], 'A:b0');
+});
+
+test('menolak menulis kalau kolom Tidak dihitung belum dipasang', () => {
+  const { B, post } = setup();
+  B.V[4][29] = 'Jumlah Setting Pisau';
+  const r = post(upsert('A', 1));
+  assert.equal(r.ok, false);
+  assert.match(r.error, /pasangTidakDihitung/);
+});
+
+test('rumus Hasil tidak menghitung angka yang ditandai, dan tidak dobel kalau dijalankan lagi', () => {
+  const { ctx } = setup();
+  const t = f => vm.runInContext('tambahTanda(' + JSON.stringify(f) + ')', ctx);
+  const med = "=IFERROR(MEDIAN(IF(('Input Data'!$D$5:$D$204=$A8)*ISNUMBER('Rincian Durasi'!$H$5:$H$204),'Rincian Durasi'!$H$5:$H$204)),\"\")";
+  const a = t(med);
+  assert.match(a, /ISNUMBER\('Rincian Durasi'!\$H\$5:\$H\$204\)\*ISERROR\(SEARCH\("Kneader",'Rincian Durasi'!\$AO\$5:\$AO\$204\)\)/);
+  assert.equal(t(a), a);
+  assert.match(t("=MEDIAN(IF(ISNUMBER('Rincian Durasi'!$O$5:$O$204),1))"), /"Open Mill"/);
+  assert.match(t("=MEDIAN(IF(ISNUMBER('Rincian Durasi'!$AK$5:$AK$204),1))"), /"Jarak"/);
+});
+
+test('pasangTidakDihitung: sisip kolom, tulis ulang Rincian Durasi, warna merah, Hasil, tidak jalan dua kali', () => {
+  const ops = [];
+  const isi = { 'Input Data': { AB4: 'Catatan', AC4: 'Jumlah Setting Pisau', AD4: 'ID Batch' }, 'Rincian Durasi': { AN4: 'ID Batch' }, 'Hasil': {} };
+  const hasil = [["=IFERROR(MEDIAN(IF(ISNUMBER('Rincian Durasi'!$AK$5:$AK$204),'Rincian Durasi'!$AK$5:$AK$204)),\"\")", '=1+1']];
+  const sheet = n => ({
+    getName: () => n, getMaxColumns: () => 50, getMaxRows: () => 1000, insertRowsAfter() {}, setColumnWidth() {}, setFrozenRows() {},
+    insertColumnsBefore: (c, m) => ops.push(['sisip', n, 'sebelum', c, m]), insertColumnsAfter: (c, m) => ops.push(['sisip', n, 'setelah', c, m]),
+    getConditionalFormatRules: () => [], setConditionalFormatRules: a => ops.push(['warna', n, a.map(x => x.f)]),
+    getDataRange: () => ({ getFormulas: () => hasil }),
+    getRange: (a, c) => { const r = { getValue: () => (isi[n] || {})[a] || '', setValue: v => { ops.push(['isi', n, a, v]); if (typeof a === 'string') (isi[n] ||= {})[a] = v; return r; }, setValues: () => r,
+      setFormulas: v => (ops.push(['rumus', n, v.length, v[0].length, v[0]]), r), setFormula: v => (ops.push(['rumusHasil', n, a, c, v]), r), setNumberFormat: () => r, setFontWeight: () => r, setBackground: () => r, setWrap: () => r, setVerticalAlignment: () => r }; return r; }
+  });
+  const S = {};
+  const ss = { getSheetByName: n => n in isi ? (S[n] ||= sheet(n)) : null };
+  const c = { SpreadsheetApp: { getActive: () => ss, newConditionalFormatRule: aturanTiruan } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), c);
+  vm.runInContext('pasangTidakDihitung()', c);
+  assert.deepEqual(ops.filter(o => o[0] === 'sisip'), [['sisip', 'Input Data', 'setelah', 28, 1]]);
+  const rd = ops.find(o => o[0] === 'rumus' && o[1] === 'Rincian Durasi');
+  assert.equal(rd[3], 41);
+  assert.match(rd[4][35], /'Input Data'!J5-'Input Data'!J4/, 'jarak dari Loading ke Loading');
+  assert.equal(rd[4][40], '=IF(\'Input Data\'!AC5="","",\'Input Data\'!AC5)', 'kolom Tidak dihitung');
+  const w = ops.find(o => o[0] === 'warna');
+  assert.ok(w[2].includes('=ISNUMBER(SEARCH("Transfer",$AO5))'));
+  const h = ops.find(o => o[0] === 'rumusHasil');
+  assert.match(h[4], /SEARCH\("Jarak"/);
+  assert.ok(ops.some(o => o[0] === 'isi' && o[2] === 'AC4' && o[3] === 'Tidak dihitung'));
+  assert.throws(() => vm.runInContext('pasangTidakDihitung()', c), /sudah ada/);
+});
+
+test('pasangHasil: Per tipe ke bawah 100 baris, Per line di kanan dengan jeda 3 kolom, Line dan Tipe otomatis', () => {
+  const ops = [];
+  const isi = { 'Hasil': { A4: 'Jam kerja efektif per hari', C4: 7.5 }, 'Rincian Durasi': {} };
+  const sheet = n => ({
+    getName: () => n, getMaxColumns: () => 26, getMaxRows: () => 1000, insertRowsAfter() {}, insertColumnsAfter() {}, setColumnWidth() {}, setRowHeight() {},
+    clear: () => ops.push(['bersih', n]), setFrozenRows: k => ops.push(['beku', k]),
+    getRange: (a, c, nr = 1, nc = 1) => { const r = { getValue: () => (isi[n] || {})[a], setValue: v => (ops.push(['isi', a, c, v]), r), setValues: v => (ops.push(['isiBanyak', a, c, v]), r),
+      setFormula: v => (ops.push(['rumus', a, c, v]), r), setFormulas: v => (ops.push(['rumusKolom', a, c, v]), r), setNumberFormat: () => r, setFontWeight: () => r, setFontSize: () => r, setBackground: () => r, setWrap: () => r,
+      setVerticalAlignment: () => r, setHorizontalAlignment: () => r }; return r; }
+  });
+  const S = {};
+  const ss = { getSheetByName: n => n in isi ? (S[n] ||= sheet(n)) : null };
+  const c = { SpreadsheetApp: { getActive: () => ss }, console: { log() {} } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), c);
+  vm.runInContext('pasangHasil()', c);
+  assert.ok(ops.some(o => o[0] === 'bersih'));
+  assert.ok(ops.some(o => o[0] === 'isi' && o[1] === 'C4' && o[3] === 7.5), 'jam kerja yang sudah diisi tetap dipakai');
+  const judul = ops.filter(o => o[0] === 'isiBanyak' && o[1] === 13);
+  assert.equal(judul[0][2], 1);
+  assert.equal(judul[0][3][0][0], 'Line');
+  assert.equal(judul[1][2], 19, 'Per line mulai kolom S: kolom P, Q, R kosong');
+  const auto = ops.filter(o => o[0] === 'rumus');
+  assert.match(auto[0][3], /SORT\(UNIQUE\(FILTER\('Input Data'!D5:E204/);
+  assert.equal(auto[1][2], 19);
+  const kolom = ops.filter(o => o[0] === 'rumusKolom');
+  const jarak = kolom.find(o => o[2] === 5);
+  assert.equal(jarak[3].length, 100, 'Per tipe 100 baris');
+  assert.match(jarak[3][0][0], /^=IF\(\$A14="","",ARRAYFORMULA\(IFERROR\(MEDIAN\(IF\(/);
+  assert.match(jarak[3][0][0], /SEARCH\("Jarak"/);
+  const kapLine = kolom.find(o => o[2] === 20);
+  assert.match(kapLine[3][0][0], /AVERAGEIFS\(\$G\$14:\$G\$113,\$A\$14:\$A\$113,\$S14\)/);
+  assert.ok(ops.some(o => o[0] === 'beku' && o[1] === 13));
 });
