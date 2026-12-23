@@ -76,6 +76,7 @@ label{display:grid;gap:4px;font-size:14px;color:var(--mut);font-weight:500}
 .chk{display:flex;align-items:center;gap:10px;font-size:16px;color:var(--ink);min-height:44px;cursor:pointer}.chk input{width:22px;min-height:22px;flex:none;margin:0}
 .btabs{position:sticky;top:0;z-index:5;background:var(--bg);display:flex;gap:6px;overflow-x:auto;padding:10px 0;margin-top:14px;border-bottom:1px solid var(--line)}
 .btabs button{flex:none;font-size:18px;min-height:44px;min-width:48px}
+.btabs::after{content:"";flex:none;width:var(--bubw,124px)}
 .btabs button.on{background:var(--bc,var(--co));color:var(--bcInk,var(--coInk))}
 .btabs .run::after{content:"";display:inline-block;width:8px;height:8px;border-radius:50%;background:#f5b700;margin-left:6px;vertical-align:middle}
 .bmeta{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:14px}
@@ -250,7 +251,7 @@ textarea{min-height:140px;font-variant-numeric:tabular-nums}
 .dock{position:fixed;left:0;right:0;bottom:0;z-index:6;background:var(--bg);border-top:1px solid var(--line);padding:6px 0 calc(6px + env(safe-area-inset-bottom))}
 .dock .wrap{display:grid;grid-template-columns:auto auto minmax(0,1fr);grid-template-areas:"nx nx nx" "sir tip go";gap:6px 12px;align-items:stretch}
 .dock .nx{grid-area:nx;font-size:14px;color:var(--mut);line-height:1.3;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.dock .nx b{color:var(--ink);font-size:16px}
-.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink)}
+.dock #b-sir{grid-area:sir;background:transparent;border:2px solid #f59e0b;color:var(--ink);font-size:16px}
 .dock .opts{grid-area:tip;display:flex;flex-direction:column;gap:6px}.dock .opts:empty{display:none}
 .dock .gos{grid-area:go;display:flex;flex-direction:column;gap:6px;justify-self:end;width:100%;max-width:340px}.dock .gos .go{width:100%}
 .dock .go{background:var(--co);color:var(--coInk);min-height:48px;font:700 18px Barlow,sans-serif;padding:0 16px;border-radius:12px}
@@ -264,12 +265,14 @@ textarea{min-height:140px;font-variant-numeric:tabular-nums}
 .dock:not(.multi) .top2{display:contents}
 .dock.multi .wrap{grid-template-columns:minmax(0,1fr);grid-template-areas:"sir" "go"}
 .dock.multi .nx{display:none}
-.dock.multi .top2{grid-area:sir;display:flex;flex-wrap:wrap;gap:6px}
-.dock.multi .opts{flex-direction:row;flex-wrap:wrap;gap:6px}
+.dock.multi .top2{grid-area:sir;display:flex;gap:6px}
+.dock.multi .opts{display:none}
 .dock.multi .side{min-height:44px;max-width:none;white-space:nowrap}
+.dock .gorow{display:flex;gap:6px}.dock .gorow .go{flex:1 1 auto;width:auto}.dock .gorow .side{flex:none;padding:2px 10px;font-size:14px;line-height:1.15;white-space:normal;max-width:6.5em}
 .dock.multi .gos{max-width:none}
 .dock.multi .go{min-height:44px;font-size:16px;font-weight:600;text-align:left;line-height:1.2;padding:4px 12px;display:flex;align-items:center;gap:8px}
 .dock .go .bt{flex:none;font-weight:700;padding:1px 6px;border-radius:6px;background:color-mix(in srgb,currentColor 18%,transparent)}
+.dock #b-next .bt{background:var(--bcInk);color:var(--bc)}
 .dock.hide{display:none}
 #toast{position:fixed;left:50%;top:16px;z-index:20;width:max-content;transform:translate(-50%,-200%);max-width:min(92vw,420px);background:var(--ink);color:var(--bg);padding:12px 16px;border-radius:12px;font-weight:600;font-size:16px;text-align:center;box-shadow:0 8px 24px rgba(0,0,0,.25);transition:transform 200ms ease-out}
 #bub{position:fixed;z-index:15;left:0;top:0;background:var(--head);color:var(--headInk);padding:6px 14px;border-radius:999px;font-weight:700;font-size:18px;box-shadow:0 6px 18px rgba(0,0,0,.3);touch-action:none;user-select:none;-webkit-user-select:none;cursor:grab}
@@ -326,7 +329,7 @@ const P=[
 const PN=Object.fromEntries(P.map(p=>[p.k,p]));
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.15.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.15.1';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
@@ -369,7 +372,7 @@ function kgWarn(b){if(pnN(b)<2)return'';const a=kgArr(b).map(num),kg=num(b.kg);i
 return Math.abs(t-kg)>0.05?'<div class="kgw">Jumlah kg P/N '+t+' tidak sama dengan kg/batch '+kg+', cek lagi</div>':''}
 const tick=()=>{document.querySelectorAll('[data-run]').forEach(x=>x.textContent=mmss(Date.now()-Number(x.dataset.run)));const h=hms(Date.now());$('#clock').innerHTML=h.slice(0,5)+'<small>'+h.slice(5)+'</small>';const bb=$('#bub');if(!bb.hidden)bb.textContent=h};
 {const bb=$('#bub');let pos=null;try{pos=JSON.parse(localStorage.getItem('ct2.bub')||'null')}catch(e){}
-const place=()=>{const w=bb.offsetWidth||110,h=bb.offsetHeight||36;let x=pos?pos.x:innerWidth-w-12,y=pos?pos.y:12;x=Math.max(4,Math.min(innerWidth-w-4,x));y=Math.max(4,Math.min(innerHeight-h-4,y));bb.style.transform='translate('+x+'px,'+y+'px)'};
+const place=()=>{const w=bb.offsetWidth||110,h=bb.offsetHeight||36;document.documentElement.style.setProperty('--bubw',(w+16)+'px');let x=pos?pos.x:innerWidth-w-12,y=pos?pos.y:12;x=Math.max(4,Math.min(innerWidth-w-4,x));y=Math.max(4,Math.min(innerHeight-h-4,y));bb.style.transform='translate('+x+'px,'+y+'px)'};
 try{new IntersectionObserver(es=>{for(const en of es){bb.hidden=en.isIntersecting;if(!bb.hidden){bb.textContent=hms(Date.now());place()}}}).observe($('#clock'))}catch(e){}
 let drag=null;bb.addEventListener('pointerdown',e=>{const r=bb.getBoundingClientRect();drag={dx:e.clientX-r.left,dy:e.clientY-r.top};bb.setPointerCapture(e.pointerId)});
 bb.addEventListener('pointermove',e=>{if(!drag)return;pos={x:e.clientX-drag.dx,y:e.clientY-drag.dy};place()});
@@ -407,7 +410,7 @@ if(k==='pk1'){let mx=0,mk='';for(let j=0;j<i;j++){const v=T(b,q[j]);if(v&&v>mx){
 for(let j=i-1;j>=0;j--){if(q[j]==='pk0')continue;const v=T(b,q[j]);if(v)return t<v?'Lebih awal dari '+ptName(b,q[j])+', cek lagi':''}return''}
 const mn=(b,a,c)=>T(b,a)&&T(b,c)?(T(b,c)-T(b,a))/60000:null;
 /* ringkasan per proses dan rinciannya, sama dengan sheet Rincian Durasi */
-let TO=null,TS=false;
+let TO=null,TS=false,goNext=true;
 function rincian(s,i){const b=s.batches[i],cal=useCal(b),n=pnN(b),[S0,E0]=perSet(b),ok=d=>d.filter(x=>x[1]!=null);
 const pnD=[],jeda=[],sp=spDone(b);for(let k=1;k<=n;k++){const d=mn(b,S0+'#'+k,E0+'#'+k);if(d!=null)pnD.push(['P/N '+k,d])}
 /* jeda dihitung menurut urutan jam mulai, bukan nomor P/N */
@@ -485,7 +488,8 @@ $('#bpage').innerHTML=meta+(mo?'':
 (sl==null||!TS?'':'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p>')+'</div>'+
 rows)+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
-dock();lists()}
+dock();lists();
+if(goNext&&$('#v-catat').classList.contains('on')){const n=document.querySelector('.pt.next');if(n){goNext=false;const r=n.getBoundingClientRect(),t=$('#btabs').getBoundingClientRect().bottom,d=$('#dock');const bot=d.classList.contains('hide')?innerHeight:d.getBoundingClientRect().top;if(r.top<t||r.bottom>bot)scrollTo({top:scrollY+r.top-(t+bot)/2+r.height/2})}}}
 function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,'sir')?null:s.batches.length-1}
 /* Bar bawah: satu tombol untuk setiap batch yang sedang jalan, batch lama di atas.
    Setiap tombol terikat ke ID batch-nya, bukan posisinya. Batch yang baru selesai tetap
@@ -509,12 +513,15 @@ const one=L.length===1&&L[0].i!==s.active?L[0]:null;
 $('#nx').textContent=one?bn(one.i)+', '+(one.nk?ptName(one.b,one.nk):'batch selesai'):bn(s.active)+', '+(nk?ptName(b,nk):'batch selesai');
 const sig=L.map(x=>x.b.id+(x.nk?'':'!')).join();if(dockSig&&sig!==dockSig&&L.length>1){dockLock=now+400;setTimeout(dock,420)}dockSig=sig;const lock=now<dockLock;
 $('#dock').classList.toggle('multi',L.length>1);
+const multi=L.length>1,op=[];
+const optBtn=(c,x,me,k,nm)=>'<button class="side b'+(x.i%4)+'"'+(me?' id="b-'+k+'"':'')+' data-opt="'+c.id+':'+k+'"'+(lock?' disabled':'')+(multi?' aria-label="'+esc(bn(x.i)+', '+nm)+'">'+nm:'>'+bn(x.i)+' · '+nm)+'</button>';
+const opts=x=>{if(!x.nk)return'';const c=x.b,me=x.i===s.active;let h='';
+if(T(c,'conv')&&!T(c,'mom')&&!T(c,'tsel'))h+=optBtn(c,x,me,'tsel','Transfer Selesai');
+if(T(c,'mom')&&!T(c,'som')&&!T(c,'tip'))h+=optBtn(c,x,me,'tip','Tipisin');return h};
 $('#gos').innerHTML=L.map(x=>{const me=x.i===s.active||x===one,lbl=x.nk?ptName(x.b,x.nk):'selesai ✓';
-return '<button class="go b'+(x.i%4)+(x.nk?'':' fin')+'"'+(me?' id="b-next"':'')+' data-go="'+x.b.id+'"'+(x.nk&&!lock?'':' disabled')+' aria-label="'+esc(bn(x.i)+', '+lbl)+'">'+
-(L.length>1?'<span class="bt">'+bn(x.i)+'</span><span>'+esc(lbl)+'</span>':'Pencet')+'</button>'}).join('');
-const op=[];L.forEach(x=>{if(!x.nk)return;const c=x.b,me=x.i===s.active,cls='side b'+(x.i%4);
-if(T(c,'conv')&&!T(c,'mom')&&!T(c,'tsel'))op.push('<button class="'+cls+'"'+(me?' id="b-tsel"':'')+' data-opt="'+c.id+':tsel"'+(lock?' disabled':'')+'>'+bn(x.i)+' · Transfer Selesai</button>');
-if(T(c,'mom')&&!T(c,'som')&&!T(c,'tip'))op.push('<button class="'+cls+'"'+(me?' id="b-tip"':'')+' data-opt="'+c.id+':tip"'+(lock?' disabled':'')+'>'+bn(x.i)+' · Tipisin</button>')});
+const go='<button class="go b'+(x.i%4)+(x.nk?'':' fin')+'"'+(me?' id="b-next"':'')+' data-go="'+x.b.id+'"'+(x.nk&&!lock?'':' disabled')+' aria-label="'+esc(bn(x.i)+', '+lbl)+'">'+
+(multi?'<span class="bt">'+bn(x.i)+'</span><span>'+esc(lbl)+'</span>':'Pencet')+'</button>';
+if(!multi){op.push(opts(x));return go}return '<div class="gorow">'+go+opts(x)+'</div>'}).join('');
 $('#opts').innerHTML=op.join('');
 const st=sirTarget();$('#b-sir').textContent='Sirine B'+((st==null?s.batches.length:st)+1);dockVis()}
 /* isi halaman tidak boleh tertutup bar bawah, berapa pun tingginya */

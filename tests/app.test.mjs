@@ -404,15 +404,16 @@ test('dua batch jalan bareng: satu tombol per batch, pencetan masuk ke batch yan
   assert.match(label[0], /^B1\s*Masuk Open Mill/, 'batch lama di atas');
   assert.match(label[1], /^B2\s*Loading/);
   assert.equal(await page.innerText('#btabs button.on'), 'B1', 'tab tetap B1 setelah Sirine');
-  // Tombol opsional memakai nama batch dan hanya untuk batch di tahap itu
-  assert.deepEqual((await page.locator('#opts button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')), ['B1 · Transfer Selesai']);
+  // Tombol opsional ada di baris batch-nya sendiri, nama batch di aria-label, hanya untuk batch di tahap itu
+  const opsi = async () => page.locator('[data-opt]').evaluateAll(l => l.map(x => [x.getAttribute('aria-label'), x.closest('.gorow').querySelector('.go .bt').textContent]));
+  assert.deepEqual(await opsi(), [['B1, Transfer Selesai', 'B1']]);
   // Pencet tombol B2 saat tab B1 terbuka
   await gos.nth(1).click();
   assert.equal(await page.innerText('#btabs button.on'), 'B1', 'tab tidak pindah');
   assert.match(await page.innerText('#toast'), /^B2, Loading/);
   await page.click('#b-next'); // tombol B1 = tab aktif
   assert.match(await page.innerText('#toast'), /^B1, Masuk Open Mill/);
-  assert.deepEqual((await page.locator('#opts button').allInnerTexts()).map(t => t.replace(/\s+/g, ' ')), ['B1 · Tipisin'], 'Transfer Selesai hilang, Tipisin B1 muncul');
+  assert.deepEqual(await opsi(), [['B1, Tipisin', 'B1']], 'Transfer Selesai hilang, Tipisin B1 muncul');
   const kirim = () => mock.log.filter(x => x.action === 'upsert').at(-1);
   assert.ok(await until(() => { const u = kirim(); return u && u.body.rows.filter(r => r.values[4] === 'DUA').length === 2 && u.body.rows.at(-1).values[9] && u.body.rows.filter(r => r.values[4] === 'DUA')[0].values[14]; }));
   const rows = kirim().body.rows.filter(r => r.values[4] === 'DUA');
