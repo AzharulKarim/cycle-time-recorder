@@ -1,5 +1,5 @@
 // Naikkan angka versi ini setiap kali file aplikasi diubah, supaya HP mengambil versi baru.
-const VERSION = 'ct-1.15.2';
+const VERSION = 'ct-1.16.0';
 const SHELL = ['./', './index.html', './manifest.webmanifest', './icon-192.png', './icon-512.png', './icon-maskable-512.png', './apple-touch-icon.png'];
 // Huruf Barlow disimpan di repo. Kalau gagal diambil, aplikasi tetap terpasang dan memakai huruf bawaan HP.
 const FONTS = [400, 500, 600, 700].map(w => './fonts/barlow-latin-' + w + '-normal.woff2');

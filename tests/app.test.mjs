@@ -759,3 +759,103 @@ test('urungkan langsung menghapus jeda pencet dobel, untuk tombol batch dan Siri
   assert.equal(d.length, 2, 'Sirine tercatat lagi setelah Urungkan');
   assert.ok(d[1].sir, 'Sirine B2 tercatat');
 });
+
+/* ---------- masterbatch ---------- */
+async function mulaiMB(tipe = 'MB 01', { kg = '110', tgt = '50', awal = true } = {}) {
+  await page.selectOption('#f-proc', 'mb');
+  assert.ok(await page.isHidden('#w-line'), 'masterbatch tidak memilih line');
+  await page.click('#b-setup');
+  assert.match(await page.innerText('#setsum'), /Masterbatch/);
+  await page.fill('[data-f=tipe]', tipe);
+  await page.fill('[data-f=kg]', kg);
+  await page.fill('[data-f=tgt]', tgt);
+  if (awal) await page.check('[data-f=awal]');
+  await page.click('[data-a=meta]');
+}
+const dataMB = () => page.evaluate(() => { const S = JSON.parse(localStorage.getItem('ct2.sessions')); return S[localStorage.getItem('ct2.current')]; });
+
+test('masterbatch: awal type, batch masuk, urutan bebas, karet jatuh, dikirim ke sheet masterbatch', async () => {
+  await pakaiJam();
+  await connect();
+  await mulaiMB();
+  assert.equal(await page.innerText('#b-sir'), 'Batch masuk B1');
+  await page.click('#b-sir'); // B1 awal type: cuma Batch Masuk
+  let s = await dataMB();
+  assert.ok(s.batches[0].mb && s.batches[0].t.mmsk, 'B1 masuk tercatat');
+  await page.clock.fastForward(360000);
+  await page.click('#b-sir'); // B2
+  assert.match(await page.innerText('#nx'), /B2, Timer Mulai/);
+  for (let i = 0; i < 4; i++) await tekan('#b-next'); // timer mulai sampai masuk anti tack
+  assert.match(await page.innerText('#nx'), /Lepas dari Roll/);
+  await page.clock.fastForward(5000);
+  await page.click('[data-opt$=":mcm"]'); // masuk mesin cutting lebih dulu
+  assert.match(await page.innerText('#nx'), /Lepas dari Roll/, 'yang terlewat didahulukan');
+  await tekan('#b-next');
+  assert.match(await page.innerText('#nx'), /Keluar Cutting/);
+  await page.click('[data-opt$=":kj"]');
+  await page.clock.fastForward(700);
+  await page.click('[data-opt$=":kj"]');
+  assert.match(await page.innerText('[data-opt$=":kj"]'), /· 2/);
+  await page.click('#b-undo');
+  assert.match(await page.innerText('[data-opt$=":kj"]'), /· 1/, 'Urungkan menghapus satu');
+  await page.clock.fastForward(700);
+  await page.click('[data-opt$=":kj"]');
+  await tekan('#b-next');
+  await tekan('#b-next');
+  s = await dataMB();
+  const b2 = s.batches[1];
+  assert.deepEqual(Object.keys(b2.t).sort(), ['mat', 'mck', 'mcm', 'mlr', 'mmsk', 'mop', 'mpt', 'mtm', 'mts']);
+  assert.ok(b2.t.mcm.t < b2.t.mlr.t, 'masuk cutting dicatat sebelum lepas dari roll');
+  assert.equal(b2.kj.length, 2);
+  assert.ok(await until(() => mock.log.some(x => x.action === 'upsertMB' && x.body.rows.length === 2 && x.body.rows[1].values[16])));
+  assert.ok(!mock.log.some(x => x.action === 'upsert' && x.sid === s.id), 'tidak dikirim ke sheet compound');
+  const rows = mock.log.filter(x => x.action === 'upsertMB').at(-1).body.rows;
+  assert.equal(rows[0].values.length, 21);
+  assert.deepEqual(rows[0].values.slice(3, 9), ['MB 01', '110', '50', 'Ya', '', '08:00:00']);
+  assert.equal(rows[0].values[9], '', 'awal type tidak punya timer');
+  assert.equal(rows[1].values[17], 2, 'jumlah karet jatuh');
+  assert.equal(rows[1].values[18].split(', ').length, 2);
+  // ringkasan per batch di HP
+  await page.click('#btabs [data-i="1"]');
+  const kotak = (await page.locator('.tile span').allInnerTexts()).join('|');
+  for (const l of ['Open Mill', 'Conveyor', 'Cutting dan timbang', 'Cycle line', 'Karet jatuh']) assert.ok(kotak.includes(l), l);
+});
+
+test('masterbatch: Excel dengan nama baru, sheet masterbatch, dan Laporan per tipe', async () => {
+  await pakaiJam();
+  await mulaiMB('MB 01', { awal: false });
+  for (let k = 0; k < 3; k++) {
+    if (k) await page.clock.fastForward(300000);
+    await page.click('#b-sir');
+    await page.click('#btabs [data-i="' + k + '"]');
+    for (let i = 0; i < 8; i++) await tekan('#b-next');
+  }
+  await page.click('[data-tab=riwayat]');
+  await page.locator('[data-h=tog]').first().click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-h=xlsx]')]);
+  assert.equal(dl.suggestedFilename(), 'Masterbatch ' + (await dataMB()).date + ' 0800.xlsx');
+  const z = bacaZip(fs.readFileSync(await dl.path()));
+  for (const n of ['Laporan', 'MB Input Data', 'MB Rincian Durasi']) assert.ok(z['xl/workbook.xml'].includes('name="' + n + '"'), n);
+  assert.ok(!z['xl/workbook.xml'].includes('name="Ukuran PN"'), 'tanpa sheet compound');
+  const lap = sel(z['xl/worksheets/sheet1.xml']);
+  const r = barisLap(lap, 'Cycle line (CT Banbury)');
+  assert.ok(r, 'baris cycle line ada');
+  assert.match(lap['B' + r].f, /MEDIAN\(IF\(.*'MB Rincian Durasi'!\$S\$5:\$S\$7/);
+  assert.ok(lap['B' + r].v, 'nilai tersimpan');
+  const inp = sel(z['xl/worksheets/sheet2.xml']);
+  const cyc = [6, 7].map(q => Number(inp['I' + q].v) - Number(inp['I' + (q - 1)].v)).sort((a, b) => a - b);
+  dekat(lap['B' + r].v, (cyc[0] + cyc[1]) / 2, 'median cycle line dari jam Batch Masuk');
+  assert.ok(barisLap(lap, 'Kapasitas'), 'blok kapasitas');
+  assert.equal(inp['V4'].t, 'ID Batch');
+});
+
+test('nama file Excel compound: proses, line, tanggal, jam mulai pengamatan', async () => {
+  await pakaiJam();
+  await observation('Line 1', 'NAMA');
+  await page.clock.fastForward(90000);
+  await tekan('#b-next');
+  await page.click('[data-tab=riwayat]');
+  await page.locator('[data-h=tog]').first().click();
+  const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-h=xlsx]')]);
+  assert.equal(dl.suggestedFilename(), 'Compound Line 1 ' + (await dataMB()).date + ' 0801.xlsx');
+});

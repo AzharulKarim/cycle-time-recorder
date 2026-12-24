@@ -326,30 +326,44 @@ const P=[
  {k:'ubc',n:'Ujung Belakang Masuk Conveyor',d:'Ujung belakang lembaran masuk conveyor',last:1},
  {k:'pk0',n:'Sampai di Depan Packing',d:'Lembaran sampai di depan packing',first:1},
  {k:'pk1',n:'Packing Selesai',d:'Packing selesai',last:1}];
-const PN=Object.fromEntries(P.map(p=>[p.k,p]));
+/* titik pengamatan masterbatch, lantai 1. Satu baris = satu batch yang masuk open mill,
+   satu lembaran dianggap satu batch Banbury. Ujung belakang lepas dan masuk mesin cutting bebas urutan. */
+const PM=[
+ {k:'mmsk',n:'Batch Masuk',d:'Karet dari Banbury jatuh dan masuk ke open mill'},
+ {k:'mtm',n:'Timer Mulai',d:'Timer open mill mulai jalan'},
+ {k:'mts',n:'Timer Selesai',d:'Timer open mill habis'},
+ {k:'mpt',n:'Mulai Potong',d:'Operator mulai memotong ujung lembaran di roll'},
+ {k:'mat',n:'Masuk Anti Tack',d:'Ujung depan lembaran masuk jalur anti tack, awal conveyor'},
+ {k:'mlr',n:'Lepas dari Roll',d:'Lembaran putus dari roll, sisa karet tetap di open mill',pair:1},
+ {k:'mcm',n:'Masuk Cutting',d:'Ujung depan lembaran masuk ke mesin cutting',pair:1},
+ {k:'mck',n:'Keluar Cutting',d:'Potongan terakhir lembaran ini terpotong'},
+ {k:'mop',n:'Operator Selesai',d:'Pekerjaan terakhir untuk lembaran ini selesai (taruh potongan, pindah ke palet, tulis kekurangan), lalu operator pergi atau diam menunggu'}];
+const PN=Object.fromEntries([...P,...PM].map(p=>[p.k,p]));
+/* jenis proses ditandai per batch, supaya pengamatan lain (sinkron, unduh dari Riwayat) tidak ikut pengamatan yang sedang dibuka */
+const isMB=b=>!!(b&&b.mb);
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.15.2';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.16.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
 try{S=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){S={}}
 try{cur=localStorage.getItem(CUR)}catch(e){}
-const newBatch=prev=>({id:uid(),tipe:prev?prev.tipe:'',kg:prev?prev.kg:'60',pn:prev?prev.pn:'1',sesi:prev?prev.sesi:(new Date().getHours()<12?'Pagi':'Siang'),cal:prev?prev.cal:true,sz:prev&&prev.sz?JSON.parse(JSON.stringify(prev.sz)):[],note:'',t:{}});
+const newBatch=prev=>({id:uid(),tipe:prev?prev.tipe:'',kg:prev?prev.kg:'60',tgt:prev?prev.tgt||'':'',mb:prev?!!prev.mb:false,pn:prev?prev.pn:'1',sesi:prev?prev.sesi:(new Date().getHours()<12?'Pagi':'Siang'),cal:prev?prev.cal:true,sz:prev&&prev.sz?JSON.parse(JSON.stringify(prev.sz)):[],note:'',t:{}});
 const pnN=b=>Math.max(1,Math.min(20,parseInt(b.pn,10)||1));
 const szArr=b=>{const n=pnN(b),a=(b.sz||[]).slice(0,n).map(z=>({t:z.t||'',l:z.l||''}));while(a.length<n)a.push({t:'',l:''});return a};
 const szText=b=>szArr(b).filter(z=>z.t||z.l).map(z=>(z.t||'?')+'x'+(z.l||'?')).join('; ');
 function recent(kind){const out=[];const add=v=>{v=String(v||'').trim();if(v&&!out.includes(v))out.push(v)};
 for(const s of Object.values(S).sort((a,b)=>b.updated-a.updated))for(const b of [...s.batches].reverse()){if(kind==='tipe')add(b.tipe);else if(kind==='kg')add(b.kg);else for(const z of (b.sz||[]))if(z.t&&z.l)add(z.t+'x'+z.l)}return out.slice(0,kind==='sz'?8:6)}
 const chips=(kind,cur)=>{const l=recent(kind).filter(v=>v!==cur);return l.length?'<div class="chips">'+l.map(v=>'<button type="button" data-a="chip" data-c="'+kind+'" data-v="'+esc(v)+'">'+esc(v)+'</button>').join('')+'</div>':''};
-const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note&&!(b.sp||[]).length&&!(b.tb||[]).length);
+const isEmpty=s=>s.batches.every(b=>!Object.keys(b.t).length&&!b.tipe&&!b.note&&!(b.kj||[]).length&&!(b.sp||[]).length&&!(b.tb||[]).length);
 function bDate(s,b){let mn0=0;for(const e of Object.values(b.t||{}))if(e&&e.t&&!e.m&&(!mn0||e.t<mn0))mn0=e.t;if(!mn0)return s.date||today();const d=new Date(mn0);return d.getFullYear()+'-'+pad(d.getMonth()+1)+'-'+pad(d.getDate())}
 const hasStamp=s=>s.batches.some(b=>Object.values(b.t||{}).some(e=>e&&e.t)||(b.sp||[]).length||(b.tb||[]).length);
 /* status bar bawah, dideklarasikan di awal karena dipakai saat tampilan pertama */
 const DONE=new Map();let dockSig='',dockLock=0;
 const metaOpen=b=>MO.has(b.id)||!b.tipe;
 function dockVis(){const s=ses();$('#dock').classList.toggle('hide',!$('#v-catat').classList.contains('on')||s.setup===false||(metaOpen(act())&&!dockList(s).length));padDock()}
-function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:'',setup:false,created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};S[s.id]=s;cur=s.id;persist();return s}
+function newSession(){const old=S[cur];const s={v:2,id:uid(),date:today(),proc:old&&old.proc||'compound',line:'',setup:false,created:Date.now(),updated:Date.now(),active:0,batches:[newBatch()]};s.batches[0].mb=s.proc==='mb';S[s.id]=s;cur=s.id;persist();return s}
 const ses=()=>S[cur]||newSession();
 const act=()=>{const s=ses();s.active=Math.min(Math.max(0,s.active|0),s.batches.length-1);return s.batches[s.active]};
 let saveErr=false;
@@ -387,7 +401,7 @@ const useCal=b=>ses().line!=='Line 3'||b.cal!==false;
 const shown=(b,p)=>useCal(b)?!p.nocal:!p.cal;
 /* titik per P/N: injection Masuk Callender dan Ujung Belakang Masuk Conveyor, non injection Mulai Potong Sleeting dan Ujung Belakang Keluar Open Mill */
 const perSet=b=>useCal(b)?['mcal','ubc']:['mps','ubo'];
-function pts(b){const n=pnN(b),[S0,E0]=perSet(b),out=[];
+function pts(b){if(isMB(b))return(b.awal?PM.slice(0,1):PM).map(p=>({key:p.k,p,pn:0}));const n=pnN(b),[S0,E0]=perSet(b),out=[];
 for(const p of P){if(!shown(b,p))continue;
 if(p.k===S0){out.push({key:S0+'#1',p,pn:1});continue}
 if(p.k===E0){out.push({key:E0+'#1',p,pn:1});for(let k=2;k<=n;k++){out.push({key:S0+'#'+k,p:PN[S0],pn:k});out.push({key:E0+'#'+k,p:PN[E0],pn:k})}continue}
@@ -400,20 +414,32 @@ for(let j=1;j<=n;j++){const e=ent(b,k+'#'+j);if(e&&e.t&&(bt==null||(k===S0?e.t<b
 const T=(b,k)=>{const e=ent(b,edge(b,k));return e&&e.t};
 const M=(b,k)=>{const e=ent(b,edge(b,k));return !!(e&&e.t&&e.m)};
 const seq=b=>pts(b).filter(x=>!x.p.free);
-function nextKey(b){const q=seq(b);let last=-1;q.forEach((x,i)=>{if(T(b,x.key))last=i});
+/* masterbatch: urut, kecuali Lepas dari Roll dan Masuk Cutting yang bebas urutan */
+function nextMB(b){const q=pts(b).map(x=>x.key);let last=-1;q.forEach((k,i)=>{if(T(b,k))last=i});
+if(q.includes('mlr')&&!T(b,'mlr')&&T(b,'mcm')&&!T(b,'mck')&&!T(b,'mop'))return'mlr';return last+1<q.length?q[last+1]:null}
+function warnMB(b,k){const t=T(b,k);if(!t)return'';const q=pts(b).map(x=>x.key),i=q.indexOf(k);
+for(let j=i-1;j>=0;j--){if((k==='mcm'&&q[j]==='mlr')||(k==='mlr'&&q[j]==='mcm'))continue;const v=T(b,q[j]);if(v)return t<v?'Lebih awal dari '+ptName(b,q[j])+', cek lagi':''}return''}
+function nextKey(b){if(isMB(b))return nextMB(b);const q=seq(b);let last=-1;q.forEach((x,i)=>{if(T(b,x.key))last=i});
 /* P/N boleh dikerjakan tidak urut: P/N yang terlewat didahulukan */
 const lew=q.findIndex((x,i)=>i<last&&x.pn&&!x.p.opt&&!T(b,x.key));if(lew>=0)return q[lew].key;
 for(let i=last+1;i<q.length;i++)if(!q[i].p.opt)return q[i].key;return null}
 const ptName=(b,k)=>{const x=pts(b).find(y=>y.key===k);return x?x.p.n+(x.pn&&pnN(b)>1?' P/N '+x.pn:''):k};
-const done=b=>!!T(b,'pk1');
-function warn(b,k){const t=T(b,k);if(!t||k==='sir')return'';const sq=seq(b),me=sq.find(x=>x.key===k),q=sq.filter(x=>!(me&&me.pn&&x.pn&&x.pn!==me.pn)).map(x=>x.key);const i=q.indexOf(k);if(i<0)return'';
+const done=b=>isMB(b)?!!T(b,'mop')||!!(b.awal&&T(b,'mmsk')):!!T(b,'pk1');
+function warn(b,k){if(isMB(b))return warnMB(b,k);const t=T(b,k);if(!t||k==='sir')return'';const sq=seq(b),me=sq.find(x=>x.key===k),q=sq.filter(x=>!(me&&me.pn&&x.pn&&x.pn!==me.pn)).map(x=>x.key);const i=q.indexOf(k);if(i<0)return'';
 if(k==='pk0'){const u=T(b,'udc');return u&&t<u?'Lebih awal dari '+PN.udc.n+', cek lagi':''}
 if(k==='pk1'){let mx=0,mk='';for(let j=0;j<i;j++){const v=T(b,q[j]);if(v&&v>mx){mx=v;mk=q[j]}}return mx&&t<mx?'Lebih awal dari '+ptName(b,mk)+', cek lagi':''}
 for(let j=i-1;j>=0;j--){if(q[j]==='pk0')continue;const v=T(b,q[j]);if(v)return t<v?'Lebih awal dari '+ptName(b,q[j])+', cek lagi':''}return''}
 const mn=(b,a,c)=>T(b,a)&&T(b,c)?(T(b,c)-T(b,a))/60000:null;
 /* ringkasan per proses dan rinciannya, sama dengan sheet Rincian Durasi */
 let TO=null,TS=false,goNext=true;
-function rincian(s,i){const b=s.batches[i],cal=useCal(b),n=pnN(b),[S0,E0]=perSet(b),ok=d=>d.filter(x=>x[1]!=null);
+/* ringkasan masterbatch, sama dengan sheet MB Rincian Durasi */
+function rincianMB(s,i){const b=s.batches[i],ok=d=>d.filter(x=>x[1]!=null);
+return[{id:'om',l:'Open Mill',v:mn(b,'mmsk','mlr'),d:ok([['Batch masuk sampai timer mulai',mn(b,'mmsk','mtm')],['Timer',mn(b,'mtm','mts')],['Timer selesai sampai mulai potong',mn(b,'mts','mpt')],['Mulai potong sampai masuk anti tack',mn(b,'mpt','mat')],['Masuk anti tack sampai lepas dari roll',mn(b,'mat','mlr')]])},
+{id:'cv',l:'Conveyor',v:mn(b,'mat','mcm'),d:[]},
+{id:'ct',l:'Cutting dan timbang',v:mn(b,'mcm','mop'),d:ok([['Mesin cutting',mn(b,'mcm','mck')],['Operator setelah mesin selesai',mn(b,'mck','mop')]])}]}
+/* cycle line masterbatch = CT Banbury: jarak Batch Masuk dari batch sebelumnya */
+function cycleMB(s,i){const b=s.batches[i],p=s.batches[i-1];if(!p||b.awal||b.skip||!T(b,'mmsk')||!T(p,'mmsk'))return null;return(T(b,'mmsk')-T(p,'mmsk'))/60000}
+function rincian(s,i){if(s.proc==='mb')return rincianMB(s,i);const b=s.batches[i],cal=useCal(b),n=pnN(b),[S0,E0]=perSet(b),ok=d=>d.filter(x=>x[1]!=null);
 const pnD=[],jeda=[],sp=spDone(b);for(let k=1;k<=n;k++){const d=mn(b,S0+'#'+k,E0+'#'+k);if(d!=null)pnD.push(['P/N '+k,d])}
 /* jeda dihitung menurut urutan jam mulai, bukan nomor P/N */
 const urut=[...Array(n)].map((_,j)=>j+1).filter(k=>T(b,S0+'#'+k)).sort((x,y)=>T(b,S0+'#'+x)-T(b,S0+'#'+y));
@@ -440,23 +466,39 @@ let tabKey='';
 function renderTabs(){const s=ses(),bt=$('#btabs'),x0=bt.scrollLeft;bt.innerHTML=s.batches.map((b,i)=>'<button data-i="'+i+'" class="'+(i===s.active?'on ':'')+(Object.keys(b.t).length&&!done(b)?'run ':'')+'bc b'+(i%4)+'">B'+(i+1)+(exList(b).length?' <span class="exm" aria-label="ada yang tidak dihitung">⊘</span>':'')+'</button>').join('')+'<button data-i="new">+ Batch</button>';bt.scrollLeft=x0;
 const k=cur+':'+s.active,on=bt.querySelector('.on');if(k!==tabKey&&on&&bt.clientWidth){tabKey=k;{const l=on.getBoundingClientRect().left-bt.getBoundingClientRect().left+bt.scrollLeft,r=l+on.offsetWidth;const bw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--bubw'))||124,lihat=bt.clientWidth-bw;if(l<bt.scrollLeft||r>bt.scrollLeft+lihat)bt.scrollLeft=Math.max(0,r-lihat+8)}}}
 function ptHTML(b,x,nk){const p=x.p,k=x.key,e=ent(b,k),t=e&&e.t,many=pnN(b)>1;const w=warn(b,k);const zz=x.pn?szArr(b)[x.pn-1]:null;
-const tag=(p.free?'<span class="tag">bebas urutan</span>':'')+(x.pn&&many?'<span class="tag">P/N '+x.pn+(zz&&(zz.t||zz.l)?' ('+esc((zz.t||'?')+'x'+(zz.l||'?'))+')':'')+'</span>':'')+(!x.pn&&many&&p.first?'<span class="tag">P/N pertama</span>':'')+(!x.pn&&many&&p.last?'<span class="tag">P/N terakhir</span>':'');
+const tag=(p.free||p.pair?'<span class="tag">bebas urutan</span>':'')+(x.pn&&many?'<span class="tag">P/N '+x.pn+(zz&&(zz.t||zz.l)?' ('+esc((zz.t||'?')+'x'+(zz.l||'?'))+')':'')+'</span>':'')+(!x.pn&&many&&p.first?'<span class="tag">P/N pertama</span>':'')+(!x.pn&&many&&p.last?'<span class="tag">P/N terakhir</span>':'');
 return '<div class="pt'+(nk===k?' next':'')+'" data-k="'+k+'"><div class="nm">'+esc(p.n)+tag+'</div>'+
 '<button class="stamp'+(t?' on':'')+(e&&e.m?' man':'')+'" data-a="stamp">'+(t?hms(t):'Pencet')+'</button><button class="more" data-a="more" aria-label="Opsi '+esc(p.n)+'">⋯</button>'+
 (e&&e.n?'<div class="nt">Catatan: '+esc(e.n)+'</div>':'')+(e&&e.m?'<div class="nt">Diisi manual</div>':'')+(w?'<div class="wr">'+esc(w)+'</div>':'')+
 '<div class="ex"><input data-a="man" inputmode="decimal" placeholder="Isi jam manual, 08:39:32" value="'+(t?hms(t):'')+'"><button data-a="mansave">Simpan jam</button>'+
 '<input data-a="note" placeholder="Catatan titik ini" value="'+esc(e?e.n:'')+'">'+(t?'<button class="danger" data-a="clear">Kosongkan jam</button>':'')+'</div></div>'}
+function metaMB(s,b,i,mo,flags){if(!mo)return'<div class="bmeta mini"><div><b>'+esc(b.tipe)+'</b> <span class="muted">'+esc(b.kg)+' kg/batch'+(b.tgt?', target '+esc(b.tgt)+' kg':'')+', '+esc(b.sesi)+esc(flags)+'</span></div><button data-a="meta">Ubah</button></div>';
+const chk=(f,on,t)=>'<p style="margin:10px 0 0"><label class="chk"><input type="checkbox" data-f="'+f+'"'+(on?' checked':'')+'> '+t+'</label></p>';
+return'<div class="bmeta"><div class="grid">'+
+'<label class="wide">Tipe<input data-f="tipe" data-sug="tipe" value="'+esc(b.tipe)+'" placeholder="MB 01" autocomplete="off"></label>'+
+'<label>kg/batch<input data-f="kg" data-sug="kg" inputmode="decimal" value="'+esc(b.kg)+'" autocomplete="off"></label>'+
+'<label>Target tumpukan (kg)<input data-f="tgt" inputmode="decimal" value="'+esc(b.tgt||'')+'" autocomplete="off"></label>'+
+'<label>Sesi<select data-f="sesi"><option'+(b.sesi==='Pagi'?' selected':'')+'>Pagi</option><option'+(b.sesi==='Siang'?' selected':'')+'>Siang</option></select></label></div>'+
+chk('awal',b.awal,'Awal type (open mill menunggu batch kedua, cuma Batch Masuk yang dicatat)')+
+chk('akhir',b.akhir,'Akhir type (lembaran ini menghabiskan sisa di roll)')+
+(i>0?chk('skip',b.skip,'Ada batch terlewat sebelum ini'):'')+
+'<label style="margin-top:10px">Catatan batch<input data-f="note" value="'+esc(b.note)+'" placeholder="Kejadian khusus"></label>'+
+'<button class="pri" data-a="meta" style="margin-top:10px;width:100%">Selesai</button></div>'}
+/* karet jatuh: sekali pencet satu kejadian, untuk tahu seberapa sering */
+function kjHTML(b){const l=b.kj||[];return'<div class="sp"><span class="nm">Karet jatuh'+(l.length?', '+l.length+' kali':'')+'</span>'+l.map((t,j)=>'<button class="spc" data-a="kjdel" data-j="'+j+'" aria-label="Hapus karet jatuh '+hms(t)+'">'+hms(t)+'</button>').join('')+'<button data-a="kjadd">↓ Karet jatuh</button></div>'}
+function addKj(b){b.kj=(b.kj||[]).concat([Date.now()]);try{navigator.vibrate&&navigator.vibrate(30)}catch(e){}save(ses());render();
+const s=ses();undoToast(bn(s.batches.indexOf(b))+', karet jatuh '+hms(b.kj[b.kj.length-1])+' tercatat',()=>{b.kj=(b.kj||[]).slice(0,-1);lastTap.delete(b.id+':kj');save(ses());render()})}
 function render(){const s=ses(),b=act(),i=s.active;const a=document.activeElement,keep=a&&a.dataset&&(a.dataset.f||(a.dataset.a==='note'?'note:'+a.closest('.pt').dataset.k:''));
 document.querySelectorAll('#v-catat .exp').forEach(x=>x.hidden=!fromHist);$('#f-date').value=s.date||today();$('#f-line').value=s.line||'';$('#f-proc').value=s.proc||'compound';
-if(s.proc==='mb')s.proc='compound';const mb=false;$('#v-catat').classList.toggle('mb',mb);$('#cpwrap').hidden=mb;$('#mbwait').hidden=!mb;$('#w-line').hidden=mb;$('#dock').classList.toggle('hide',mb||!$('#v-catat').classList.contains('on'));if(mb)return;
+const mb=s.proc==='mb';$('#v-catat').classList.toggle('mb',mb);$('#mbwait').hidden=true;$('#w-line').hidden=mb;
 const st=s.setup!==false;$('#setup').hidden=st;$('#setsum').hidden=!st;$('#cpwrap').hidden=!st;
-if(st){const[y,mm,dd]=(s.date||today()).split('-');$('#setsum').innerHTML='<div><b>Compound, '+esc(s.line||'')+'</b> <span class="muted">'+dd+'/'+mm+'/'+y+'</span></div>'+(hasStamp(s)?'':'<button id="b-ubah">Ubah</button>')}
+if(st){const[y,mm,dd]=(s.date||today()).split('-');$('#setsum').innerHTML='<div><b>'+(mb?'Masterbatch':'Compound, '+esc(s.line||''))+'</b> <span class="muted">'+dd+'/'+mm+'/'+y+'</span></div>'+(hasStamp(s)?'':'<button id="b-ubah">Ubah</button>')}
 dockVis();if(!st)return;
 renderTabs();
 const nk=nextKey(b);
-const G=[{id:'kn',n:'Kneader',k:['sir','load','stk','kel','conv']},{id:'om',n:'Open Mill',k:['tsel','mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender':'Sleeting',k:['mcal','mps','udc','ubo','ubc']},{id:'pk',n:'Packing',k:['pk0','pk1']}];
+const G=mb?[{id:'om',n:'Open Mill',k:['mmsk','mtm','mts','mpt','mat','mlr']},{id:'ct',n:'Cutting dan Timbang',k:['mcm','mck','mop']}]:[{id:'kn',n:'Kneader',k:['sir','load','stk','kel','conv']},{id:'om',n:'Open Mill',k:['tsel','mom','tip','som','omk','roll','rolll']},{id:'cp',n:useCal(b)?'Callender':'Sleeting',k:['mcal','mps','udc','ubo','ubc']},{id:'pk',n:'Packing',k:['pk0','pk1']}];
 let rows='';
-const all=pts(b);for(const g of G){const ps=all.filter(x=>g.k.includes(x.p.k));const need=ps.filter(x=>!x.p.free&&!x.p.opt);const got=need.filter(x=>T(b,x.key)).length;
+const all=pts(b);for(const g of G){const ps=all.filter(x=>g.k.includes(x.p.k));if(!ps.length)continue;const need=ps.filter(x=>!x.p.free&&!x.p.opt);const got=need.filter(x=>T(b,x.key)).length;
 const key=b.id+':'+g.id,open=key in UO?UO[key]:ps.some(x=>x.key===nk);
 const exT=exGrup(b,g.id),exOn=exT.some(t=>exList(b).includes(t)),exO=EXO===b.id+':'+g.id;
 rows+='<div class="ghw"><button class="gh'+(got===need.length?' full':'')+'" data-a="grp" data-g="'+key+'" aria-expanded="'+open+'"><span>'+(open?'▾ ':'▸ ')+esc(g.n)+'</span><span class="num">'+got+'/'+need.length+'</span></button>'+
@@ -465,15 +507,16 @@ if(exO)rows+='<div class="expn"><div class="exr">'+exT.map(t=>'<button class="ex
 '<label class="exn">Alasan (masuk Catatan)<input data-exnote="1" value="'+esc(b.note||'')+'" placeholder="Misalnya karet nyangkut"></label><div class="hint">Data tetap tercatat. Yang ditandai tidak ikut dihitung di Laporan dan Hasil.</div></div>';
 if(!open)continue;rows+='<div class="gb">';
 for(const x of ps){if(g.id==='cp'&&x.pn&&x.key===perSet(b)[0]+'#'+x.pn)rows+=tbHTML(b,x.pn)+spHTML(b,x.pn);if(x.p.opt&&!T(b,x.key)&&!(b.t[x.key]&&b.t[x.key].n)){rows+='<button class="opt" data-a="opt" data-k="'+x.key+'">+ '+esc(x.p.n)+' (opsional)</button>';continue}rows+=ptHTML(b,x,nk)}
+if(g.id==='ct'&&mb)rows+=kjHTML(b);
 if(g.id==='cp'&&pnN(b)>1)rows+='<div id="kgwbox">'+kgWarn(b)+'</div>';
 rows+='</div>'}
 const sameRun=(()=>{let n=0;for(let j=i;j>=0;j--){const x=s.batches[j];if(x.tipe!==b.tipe||(j<i&&(x.sesi!==s.batches[j+1].sesi||s.batches[j+1].skip)))break;n++}return n})();
 const sl=mn(b,'sir','load');
-const tiles=rincian(s,i).concat([{l:'Jarak antar Batch',v:jarak(s,i)},{l:'Sirine ke Loading',v:sl,txt:sl==null?null:(sl>0?'+':'')+md(sl),short:sl==null?null:(sl>0?'+':'')+dur(sl*60)},{l:'Batch berurutan',v:0,txt:sameRun+'/8'}]).filter(x=>x.v!=null);
+const tiles=mb?rincianMB(s,i).concat([{l:'Cycle line',v:cycleMB(s,i)},{l:'Karet jatuh',v:b.awal?null:0,txt:(b.kj||[]).length+' kali',short:String((b.kj||[]).length)}]).filter(x=>x.v!=null):rincian(s,i).concat([{l:'Jarak antar Batch',v:jarak(s,i)},{l:'Sirine ke Loading',v:sl,txt:sl==null?null:(sl>0?'+':'')+md(sl),short:sl==null?null:(sl>0?'+':'')+dur(sl*60)},{l:'Batch berurutan',v:0,txt:sameRun+'/8'}]).filter(x=>x.v!=null);
 const tOpen=tiles.find(x=>x.id&&x.id===TO&&x.d.length);
 const mo=metaOpen(b);
-const flags=(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
-const meta=mo?'<div class="bmeta"><div class="grid">'+
+const flags=(b.awal?', awal type':'')+(b.akhir?', akhir type':'')+(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
+const meta=mb?metaMB(s,b,i,mo,flags):mo?'<div class="bmeta"><div class="grid">'+
 '<label class="wide">Tipe<input data-f="tipe" data-sug="tipe" value="'+esc(b.tipe)+'" placeholder="TN 7052" autocomplete="off"></label>'+
 '<label>kg/batch<input data-f="kg" data-sug="kg" inputmode="decimal" value="'+esc(b.kg)+'" autocomplete="off"></label>'+
 '<label>Jumlah P/N<input data-f="pn" inputmode="numeric" value="'+esc(b.pn)+'"></label>'+
@@ -487,21 +530,21 @@ const meta=mo?'<div class="bmeta"><div class="grid">'+
 $('#bpage').innerHTML=meta+(mo?'':
 '<div class="tsum'+(TS?' open':'')+'"><div class="tsh"><div class="tiles">'+tiles.map(x=>{const inner='<span>'+esc(x.l)+'</span><b class="num">'+esc(TS?(x.txt||md(x.v)):(x.short||x.txt||dur(x.v*60)))+'</b>';return x.d&&x.d.length?'<button class="tile tb'+(tOpen===x?' on':'')+'" data-a="tile" data-tid="'+x.id+'" aria-expanded="'+(tOpen===x)+'">'+inner+'<i aria-hidden="true">'+(tOpen===x?'▴':'▾')+'</i></button>':'<div class="tile">'+inner+'</div>'}).join('')+'</div><button class="tall" data-a="tsum" aria-expanded="'+TS+'" aria-label="'+(TS?'Ringkas durasi':'Lihat semua durasi')+'">'+(TS?'Ringkas ▴':'Semua ▾')+'</button></div>'+
 (tOpen?'<div class="tdet"><b>Rincian '+esc(tOpen.l)+'</b><div class="kv">'+tOpen.d.map(([l,v])=>'<span>'+esc(l)+'</span><span>'+md(v)+'</span>').join('')+'</div></div>':'')+
-(sl==null||!TS?'':'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p>')+'</div>'+
+(mb&&TS?'<p class="leg">Cycle line sama dengan CT Banbury: jarak Batch Masuk dari batch sebelumnya. Batch awal type tidak punya cycle line.</p>':'')+(sl==null||!TS?'':'<p class="leg">Sirine ke Loading: tanda + berarti kneader nunggu, tanda − berarti kneader mulai duluan.</p>')+'</div>'+
 rows)+'<div class="acts"><button class="danger" data-a="delb">Hapus batch ini</button></div>';
 if(keep){let n=null;if(keep.startsWith('note:'))n=document.querySelector('.pt[data-k="'+keep.slice(5)+'"] [data-a="note"]');else n=document.querySelector('[data-f="'+keep+'"]');if(n){if(n.closest('.pt'))n.closest('.pt').classList.add('open');n.focus()}}
 dock();lists();
 if(goNext&&$('#v-catat').classList.contains('on')){const n=document.querySelector('.pt.next');if(n){goNext=false;const r=n.getBoundingClientRect(),t=$('#btabs').getBoundingClientRect().bottom,d=$('#dock');const bot=d.classList.contains('hide')?innerHeight:d.getBoundingClientRect().top;if(r.top<t||r.bottom>bot)scrollTo({top:scrollY+r.top-(t+bot)/2+r.height/2})}}}
-function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,'sir')?null:s.batches.length-1}
+function sirTarget(){const s=ses();const last=s.batches[s.batches.length-1];return T(last,s.proc==='mb'?'mmsk':'sir')?null:s.batches.length-1}
 /* Bar bawah: satu tombol untuk setiap batch yang sedang jalan, batch lama di atas.
    Setiap tombol terikat ke ID batch-nya, bukan posisinya. Batch yang baru selesai tetap
    menempati tempatnya beberapa detik (abu-abu) supaya tombol lain tidak bergeser saat dipencet. */
 /* Tidak dihitung per proses. Kata yang disimpan sama dengan kelompok di Rincian Durasi. */
 let EXO=null;
-const EXL={Kneader:'Kneader',Jarak:'Jarak dari batch sebelumnya',Transfer:'Transfer','Open Mill':'Open Mill',Callender:'Callender',Sleeting:'Sleeting',Packing:'Batch off sampai packing'};
+const EXL={'Cycle line':'Cycle line (jarak dari batch sebelumnya)',Conveyor:'Conveyor','Cutting dan timbang':'Cutting dan timbang',Kneader:'Kneader',Jarak:'Jarak dari batch sebelumnya',Transfer:'Transfer','Open Mill':'Open Mill',Callender:'Callender',Sleeting:'Sleeting',Packing:'Batch off sampai packing'};
 function exList(b){return Array.isArray(b.ex)?b.ex:[]}
-function exGrup(b,g){return g==='kn'?['Kneader','Jarak']:g==='om'?['Transfer','Open Mill']:g==='cp'?[useCal(b)?'Callender':'Sleeting']:['Packing']}
-function ran(b){return Object.values(b.t||{}).some(e=>e&&e.t)||(b.sp||[]).length||(b.tb||[]).length}
+function exGrup(b,g){if(isMB(b))return g==='om'?['Open Mill','Cycle line']:['Conveyor','Cutting dan timbang'];return g==='kn'?['Kneader','Jarak']:g==='om'?['Transfer','Open Mill']:g==='cp'?[useCal(b)?'Callender':'Sleeting']:['Packing']}
+function ran(b){return Object.values(b.t||{}).some(e=>e&&e.t)||(b.kj||[]).length||(b.sp||[]).length||(b.tb||[]).length}
 function dockList(s){const n=s.batches.length,now=Date.now(),out=[];
 const jalan=(b,i)=>!metaOpen(b)&&nextKey(b)&&(i===s.active||(ran(b)&&i>=n-3));
 const lain=s.batches.some((b,i)=>i!==s.active&&jalan(b,i));
@@ -518,6 +561,8 @@ $('#dock').classList.toggle('multi',L.length>1);
 const multi=L.length>1,op=[];
 const optBtn=(c,x,me,k,nm)=>'<button class="side b'+(x.i%4)+'"'+(me?' id="b-'+k+'"':'')+' data-opt="'+c.id+':'+k+'"'+(lock?' disabled':'')+(multi?' aria-label="'+esc(bn(x.i)+', '+nm)+'">'+nm:'>'+bn(x.i)+' · '+nm)+'</button>';
 const opts=x=>{if(!x.nk)return'';const c=x.b,me=x.i===s.active;let h='';
+if(s.proc==='mb'){if(x.nk==='mlr'&&!T(c,'mcm'))h+=optBtn(c,x,me,'mcm','Masuk Cutting');
+if(T(c,'mcm')&&!T(c,'mop')){const n=(c.kj||[]).length;h+='<button class="side b'+(x.i%4)+'"'+(me?' id="b-kj"':'')+' data-opt="'+c.id+':kj"'+(lock?' disabled':'')+' aria-label="'+esc(bn(x.i)+', karet jatuh, sudah '+n+' kali')+'">↓ Karet jatuh'+(n?' · '+n:'')+'</button>'}return h}
 if(T(c,'conv')&&!T(c,'mom')&&!T(c,'tsel'))h+=optBtn(c,x,me,'tsel','Transfer Selesai');
 if(T(c,'mom')&&!T(c,'som')&&!T(c,'tip'))h+=optBtn(c,x,me,'tip','Tipisin');return h};
 $('#gos').innerHTML=L.map(x=>{const me=x.i===s.active||x===one,lbl=x.nk?ptName(x.b,x.nk):'selesai ✓';
@@ -525,7 +570,7 @@ const go='<button class="go b'+(x.i%4)+(x.nk?'':' fin')+'"'+(me?' id="b-next"':'
 (multi?'<span class="bt">'+bn(x.i)+'</span><span>'+esc(lbl)+'</span>':'Pencet')+'</button>';
 if(!multi){op.push(opts(x));return go}return '<div class="gorow">'+go+opts(x)+'</div>'}).join('');
 $('#opts').innerHTML=op.join('');
-const st=sirTarget();$('#b-sir').textContent='Sirine B'+((st==null?s.batches.length:st)+1);dockVis()}
+const st=sirTarget();$('#b-sir').textContent=(s.proc==='mb'?'Batch masuk B':'Sirine B')+((st==null?s.batches.length:st)+1);dockVis()}
 /* isi halaman tidak boleh tertutup bar bawah, berapa pun tingginya */
 function padDock(){const d=$('#dock');document.body.style.paddingBottom=(d.classList.contains('hide')?24:d.offsetHeight+16)+'px'}
 
@@ -534,8 +579,10 @@ $('#btabs').addEventListener('click',e=>{const x=e.target.closest('button');if(!
 if(x.dataset.i==='new'){s.batches.push(newBatch(s.batches[s.batches.length-1]));s.active=s.batches.length-1}else s.active=Number(x.dataset.i);save(s);render();scrollTo({top:$('#btabs').offsetTop-4})});
 $('#bpage').addEventListener('click',e=>{const x=e.target.closest('[data-a]');if(!x||x.tagName==='INPUT')return;const s=ses(),b=act(),a=x.dataset.a,row=x.closest('.pt'),k=row?row.dataset.k:x.dataset.k;
 if(a==='exg'){const k=b.id+':'+x.dataset.g;EXO=EXO===k?null:k;render();return}
-if(a==='ext'){const t=x.dataset.t,l=exList(b).slice(),i2=l.indexOf(t);if(i2>=0)l.splice(i2,1);else l.push(t);const urut=['Kneader','Jarak','Transfer','Open Mill','Callender','Sleeting','Packing'];b.ex=urut.filter(y=>l.includes(y));save(s);render();if(i2<0&&!b.note){const n=document.querySelector('[data-exnote]');if(n)n.focus()}return}
+if(a==='ext'){const t=x.dataset.t,l=exList(b).slice(),i2=l.indexOf(t);if(i2>=0)l.splice(i2,1);else l.push(t);const urut=['Kneader','Jarak','Transfer','Open Mill','Callender','Sleeting','Packing','Cycle line','Conveyor','Cutting dan timbang'];b.ex=urut.filter(y=>l.includes(y));save(s);render();if(i2<0&&!b.note){const n=document.querySelector('[data-exnote]');if(n)n.focus()}return}
 if(a==='tsum'){TS=!TS;render();return}
+if(a==='kjadd'){addKj(b);return}
+if(a==='kjdel'){if(!x.classList.contains('arm')){x.classList.add('arm');x.dataset.t=x.textContent;x.textContent='Hapus?';setTimeout(()=>{if(x.isConnected){x.classList.remove('arm');x.textContent=x.dataset.t}},2500);return}const l=(b.kj||[]).slice();l.splice(Number(x.dataset.j),1);b.kj=l;save(s);render();return}
 if(a==='tile'){TO=TO===x.dataset.tid?null:x.dataset.tid;render();return}
 if(a==='grp'){const g=x.dataset.g;UO[g]=x.getAttribute('aria-expanded')!=='true';render();return}
 if(a==='meta'){if(MO.has(b.id)||!b.tipe){if(!b.tipe){toast('Isi Tipe dulu');return}MO.delete(b.id)}else MO.add(b.id);render();return}
@@ -559,14 +606,14 @@ $('#bpage').addEventListener('input',e=>{const b=act(),f=e.target.dataset.f;
 if(e.target.dataset.exnote){b.note=e.target.value;save(ses());return}
 if(e.target.dataset.kgp!=null){b.kgp=kgArr(b);b.kgp[+e.target.dataset.kgp]=e.target.value;save(ses());const w=$('#kgwbox');if(w)w.innerHTML=kgWarn(b);return}
 if(e.target.dataset.sz){const[k,g]=e.target.dataset.sz.split(':');MO.add(b.id);b.sz=szArr(b);b.sz[+k][g]=e.target.value;save(ses());return}
-if(f){MO.add(b.id);b[f]=e.target.type==='checkbox'?e.target.checked:e.target.value;save(ses());if(f==='cal'||f==='pn'||f==='sesi'||f==='skip')render();else if(f==='tipe')renderTabs();return}
+if(f){MO.add(b.id);b[f]=e.target.type==='checkbox'?e.target.checked:e.target.value;save(ses());if(f==='cal'||f==='pn'||f==='sesi'||f==='skip'||f==='awal'||f==='akhir')render();else if(f==='tipe')renderTabs();return}
 if(e.target.dataset.a==='note'){const k=e.target.closest('.pt').dataset.k;b.t[k]=Object.assign({t:null,m:false},ent(b,k),{n:e.target.value});save(ses())}});
 $('#bpage').addEventListener('change',()=>lists());
 $('#f-date').addEventListener('input',e=>{const s=ses();s.date=e.target.value;save(s)});
 $('#f-line').addEventListener('change',e=>{const s=ses();s.line=e.target.value;save(s)});
-$('#b-setup').addEventListener('click',()=>{const s=ses();s.line=$('#f-line').value;s.date=$('#f-date').value||today();if(!s.line){toast('Pilih line dulu');return}s.setup=true;save(s);render()});
+$('#b-setup').addEventListener('click',()=>{const s=ses();s.line=s.proc==='mb'?'Masterbatch':$('#f-line').value;s.date=$('#f-date').value||today();if(!s.line){toast('Pilih line dulu');return}s.setup=true;save(s);render()});
 $('#setsum').addEventListener('click',e=>{if(e.target.id!=='b-ubah')return;const s=ses();if(hasStamp(s))return;s.setup=false;save(s);render()});
-$('#f-proc').addEventListener('change',e=>{if(e.target.value==='mb'){e.target.value='compound';toast('Masterbatch: tunggu update selanjutnya, as soon as possible');return}const s=ses();s.proc='compound';save(s);render()});
+$('#f-proc').addEventListener('change',e=>{const s=ses();if(hasStamp(s)){e.target.value=s.proc||'compound';return}s.proc=e.target.value==='mb'?'mb':'compound';s.batches.forEach(b=>{b.mb=s.proc==='mb'});if(s.proc==='mb'){s.line='';s.batches.forEach(b=>{if(b.kg==='60'&&!b.tipe)b.kg=''})}save(s);render()});
 let tt=null,undoFn=null;function toast(t){const n=$('#toast');undoFn=null;n.textContent=t;n.classList.remove('act');n.classList.add('on');clearTimeout(tt);tt=setTimeout(()=>n.classList.remove('on'),3000)}
 function undoToast(t,fn){const n=$('#toast');undoFn=fn;n.innerHTML='<span>'+esc(t)+'</span><button id="b-undo" type="button">Urungkan</button>';const d=$('#dock');n.style.setProperty('--below',((d.classList.contains('hide')?0:d.offsetHeight)+10)+'px');n.classList.add('on','act');clearTimeout(tt);tt=setTimeout(()=>{n.classList.remove('on','act');undoFn=null},5000)}
 $('#toast').addEventListener('click',e=>{if(e.target.id!=='b-undo'||!undoFn)return;const f=undoFn;undoFn=null;f();const n=$('#toast');n.classList.remove('on','act');clearTimeout(tt)});
@@ -579,23 +626,31 @@ const dobel=b=>dobelK(b.id);
 $('#dock').addEventListener('click',e=>{const x=e.target.closest('button[data-go],button[data-opt]');if(!x||x.disabled)return;const s=ses();
 if(x.dataset.go){const b=s.batches.find(y=>y.id===x.dataset.go);if(!b)return;const k=nextKey(b);if(!k||dobel(b))return;stamp(b,k);
 if(b===act()){const n=document.querySelector('.pt.next');if(n)n.scrollIntoView({behavior:'smooth',block:'center'})}return}
-const[id,k]=x.dataset.opt.split(':'),b=s.batches.find(y=>y.id===id);if(b&&!dobel(b))stamp(b,k)});
-$('#b-sir').addEventListener('click',()=>{if(dobelK(SIR))return;const s=ses();let i=sirTarget(),made=null;const act0=s.active;if(i==null){made=newBatch(s.batches[s.batches.length-1]);s.batches.push(made);i=s.batches.length-1}stamp(s.batches[i],'sir');msg('Sirine dicatat di Batch '+(i+1)+'. Kalau salah batch, kosongkan lewat tombol ⋯');
-if(made)undoToast('Sirine '+hms(made.t.sir.t)+' tercatat di batch baru B'+(i+1),()=>{lastTap.delete(SIR);const j=s.batches.indexOf(made);if(j<0)return;delete made.t.sir;if(!Object.keys(made.t).length&&!(made.sp||[]).length&&!made.note){s.batches.splice(j,1);s.active=Math.min(act0,s.batches.length-1)}save(s);render()})});
+const[id,k]=x.dataset.opt.split(':'),b=s.batches.find(y=>y.id===id);if(!b)return;if(k==='kj'){if(!dobelK(b.id+':kj'))addKj(b);return}if(!dobel(b))stamp(b,k)});
+$('#b-sir').addEventListener('click',()=>{if(dobelK(SIR))return;const s=ses(),k0=s.proc==='mb'?'mmsk':'sir';let i=sirTarget(),made=null;const act0=s.active;if(i==null){made=newBatch(s.batches[s.batches.length-1]);s.batches.push(made);i=s.batches.length-1}stamp(s.batches[i],k0);msg((k0==='mmsk'?'Batch masuk':'Sirine')+' dicatat di Batch '+(i+1)+'. Kalau salah batch, kosongkan lewat tombol ⋯');
+if(made)undoToast((k0==='mmsk'?'Batch masuk ':'Sirine ')+hms(made.t[k0].t)+' tercatat di batch baru B'+(i+1),()=>{lastTap.delete(SIR);const j=s.batches.indexOf(made);if(j<0)return;delete made.t[k0];if(!Object.keys(made.t).length&&!(made.sp||[]).length&&!made.note){s.batches.splice(j,1);s.active=Math.min(act0,s.batches.length-1)}save(s);render()})});
 $('#b-new').addEventListener('click',()=>{fromHist=false;newSession();render();msg('Pengamatan baru dibuat. Pengamatan lama ada di Riwayat.')});
 
 /* ekspor, urutan kolom A sampai Y sheet Input Data */
 const HEAD=['No','Tanggal','Sesi','Line','Tipe','kg/batch','Jumlah P/N','Ukuran',...P.map(p=>p.n),'Catatan','Tidak dihitung','Jumlah Setting Pisau'];
-function table(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push(Array(HEAD.length).fill(''));out.push(row(s,b,i))});return out}
+/* masterbatch: kolom A sampai U sheet MB Input Data, sama dengan KOLOM_MB di Code.gs */
+const HEAD_MB=['No','Tanggal','Sesi','Tipe','kg/batch','Target berat tumpukan (kg)','Awal type','Akhir type',...PM.map(p=>p.n),'Karet jatuh','Jam karet jatuh','Catatan','Tidak dihitung'];
+const headOf=s=>s.proc==='mb'?HEAD_MB:HEAD;
+function rowMB(s,b,i){const notes=[];if(b.skip&&i>0)notes.push('Ada batch terlewat sebelum ini');if(b.note)notes.push(b.note);
+for(const p of PM){const e=b.t[p.k];if(e&&e.n)notes.push(p.n+(e.t?', '+hms(e.t):'')+': '+e.n)}const kj=b.kj||[];
+return[i+1,bDate(s,b),b.sesi,b.tipe,b.kg,b.tgt||'',b.awal?'Ya':'',b.akhir?'Ya':'',...PM.map(p=>T(b,p.k)?hms(T(b,p.k)):''),T(b,'mcm')||kj.length?kj.length:'',kj.map(hms).join(', '),notes.join('; '),exList(b).join(', ')]}
+const manColsMB=b=>PM.map((p,j)=>M(b,p.k)?8+j:-1).filter(j=>j>=0);
+function mbRows(s){const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push({key:s.id+':gap:'+b.id,values:Array(HEAD_MB.length).fill(''),manual:[]});out.push({key:s.id+':'+b.id,values:rowMB(s,b,i),manual:manColsMB(b)})});return out}
+function table(s){if(s.proc==='mb')return mbRows(s).map(x=>x.values);const out=[];s.batches.forEach((b,i)=>{if(b.skip&&i>0)out.push(Array(HEAD.length).fill(''));out.push(row(s,b,i))});return out}
 function row(s,b,i){{const notes=[];if(b.skip&&i>0)notes.push('Ada batch terlewat sebelum ini');if(s.line==='Line 3'&&b.cal===false)notes.push('Tanpa callender (injection)');if(b.note)notes.push(b.note);
 for(const x of pts(b)){const e=ent(b,x.key),nm=ptName(b,x.key);if(!e)continue;if(e.n)notes.push(nm+(e.t?', '+hms(e.t):'')+': '+e.n)}
 return[i+1,bDate(s,b),b.sesi,s.line,b.tipe,b.kg,b.pn,szText(b),...P.map(p=>T(b,p.k)?hms(T(b,p.k)):''),notes.join('; '),exList(b).join(', '),spDone(b).length]}}
 const tsv=rows=>rows.map(r=>r.map(c=>String(c).replace(/[\t\n]/g,' ')).join('\t')).join('\n');
 async function copy(t,ok){try{await navigator.clipboard.writeText(t);msg(ok)}catch(e){msg('Gagal menyalin di perangkat ini.')}}
 $('#b-copy').addEventListener('click',()=>copy(tsv(table(ses())),'Tersalin. Tempel di sel A5 sheet Input Data.'));
-$('#b-copyh').addEventListener('click',()=>copy(tsv([HEAD,...table(ses())]),'Tersalin dengan judul kolom.'));
-$('#b-csv').addEventListener('click',async()=>{const s=ses(),t='﻿'+[HEAD,...table(s)].map(r=>r.map(c=>{c=String(c);return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\r\n');
-const name=('time study '+(s.date||'')+' '+(s.line||'')).replace(/[^\w .]/g,' ').replace(/\s+/g,' ').trim()+'.csv';
+$('#b-copyh').addEventListener('click',()=>copy(tsv([headOf(ses()),...table(ses())]),'Tersalin dengan judul kolom.'));
+$('#b-csv').addEventListener('click',async()=>{const s=ses(),t='﻿'+[headOf(s),...table(s)].map(r=>r.map(c=>{c=String(c);return /[;"\n]/.test(c)?'"'+c.replace(/"/g,'""')+'"':c}).join(';')).join('\r\n');
+const name=namaFile(s)+'.csv';
 try{const u=URL.createObjectURL(new Blob([t],{type:'text/csv'}));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('CSV diunduh.')}catch(e){msg('Unduhan gagal. Pakai Salin data ke Excel.')}});
 let lock=null;$('#wake').addEventListener('change',async e=>{try{if(e.target.checked){lock=await navigator.wakeLock.request('screen');msg('Layar dijaga tetap nyala.')}else{await lock?.release();lock=null}}catch(err){e.target.checked=false;msg('Perangkat ini tidak mengizinkan, atur lewat pengaturan layar HP.')}});
 
@@ -622,6 +677,8 @@ const RINCIAN = (function () {
   const I = "'Input Data'!", U = "'Ukuran PN'!", SP = "'Setting Pisau'!", RP = "'Rincian PN'!";
   const ada = (s, c) => 'IF(' + s + c + '{r}="","",' + s + c + '{r})';
   const sel = (a, b) => 'IF(AND(ISNUMBER(' + I + a + '{r}),ISNUMBER(' + I + b + '{r})),' + I + b + '{r}-' + I + a + '{r},"")';
+  const M = "'MB Input Data'!";
+  const selM = (a, b) => 'IF(AND(ISNUMBER(' + M + a + '{r}),ISNUMBER(' + M + b + '{r})),' + M + b + '{r}-' + M + a + '{r},"")';
   const pn = c => 'IF(' + I + 'AE{r}="","",IF(COUNTIFS(' + RP + '$O$5:$O$404,' + I + 'AE{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$O$5:$O$404,' + I + 'AE{r})))';
   return {
     durasi: {
@@ -691,6 +748,36 @@ const RINCIAN = (function () {
         { k: 'kgMenit', h: 'kg per menit (kg / Durasi P/N)', f: 'IF(AND(ISNUMBER(G{r}),ISNUMBER(H{r})),IF(H{r}>0,G{r}/(H{r}*1440),""),"")', t: 'k' },
         { k: 'idBatch', h: 'ID Batch', f: ada(U, 'N') },
         { k: 'id', h: 'ID P/N', f: ada(U, 'O') }
+      ]
+    },
+    mb: {
+      sheet: 'MB Rincian Durasi', sumber: 'MB Input Data', awal: 5, akhir: 204,
+      catatan: 'Masterbatch, satu baris untuk satu batch yang masuk open mill, nomor barisnya sama dengan MB Input Data. Semua kolom berisi rumus, jangan diisi tangan. Durasi dalam menit:detik.',
+      kolom: [
+        { k: 'no', h: 'No', f: ada(M, 'A') },
+        { k: 'tgl', h: 'Tanggal', f: ada(M, 'B'), t: 'd' },
+        { k: 'sesi', h: 'Sesi', f: ada(M, 'C') },
+        { k: 'tipe', h: 'Tipe', f: ada(M, 'D') },
+        { k: 'kg', h: 'kg/batch', f: ada(M, 'E') },
+        { k: 'target', h: 'Target berat tumpukan (kg)', f: ada(M, 'F') },
+        { k: 'awal', h: 'Awal type', f: ada(M, 'G') },
+        { k: 'akhir', h: 'Akhir type', f: ada(M, 'H') },
+        { k: 'om', h: 'Open Mill total (I → N)', f: selM('I', 'N'), t: 'm', g: 'Open Mill' },
+        { k: 'omTimer', h: 'Batch masuk sampai timer mulai (I → J)', f: selM('I', 'J'), t: 'm', g: 'Open Mill' },
+        { k: 'timer', h: 'Timer (J → K)', f: selM('J', 'K'), t: 'm', g: 'Open Mill' },
+        { k: 'omPotong', h: 'Timer selesai sampai mulai potong (K → L)', f: selM('K', 'L'), t: 'm', g: 'Open Mill' },
+        { k: 'omAnti', h: 'Mulai potong sampai masuk anti tack (L → M)', f: selM('L', 'M'), t: 'm', g: 'Open Mill' },
+        { k: 'omSisa', h: 'Masuk anti tack sampai lepas dari roll (M → N)', f: selM('M', 'N'), t: 'm', g: 'Open Mill' },
+        { k: 'conv', h: 'Conveyor (M → O)', f: selM('M', 'O'), t: 'm', g: 'Conveyor' },
+        { k: 'cut', h: 'Cutting dan timbang total (O → Q)', f: selM('O', 'Q'), t: 'm', g: 'Cutting dan timbang' },
+        { k: 'mesin', h: 'Mesin cutting (O → P)', f: selM('O', 'P'), t: 'm', g: 'Cutting dan timbang' },
+        { k: 'opr', h: 'Operator setelah mesin selesai (P → Q)', f: selM('P', 'Q'), t: 'm', g: 'Cutting dan timbang' },
+        { k: 'cycle', h: 'Cycle line (I batch ini dikurangi I batch sebelumnya, bukan awal type)', f: 'IF(AND(ISNUMBER(' + M + 'I{r}),ISNUMBER(' + M + 'I{p}),' + M + 'G{r}=""),' + M + 'I{r}-' + M + 'I{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'omTunggu', h: 'Open mill menunggu batch (I batch ini dikurangi N batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + M + 'I{r}),ISNUMBER(' + M + 'N{p}),' + M + 'G{r}=""),' + M + 'I{r}-' + M + 'N{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'cutTunggu', h: 'Cutting menunggu karet (O batch ini dikurangi Q batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + M + 'O{r}),ISNUMBER(' + M + 'Q{p})),' + M + 'O{r}-' + M + 'Q{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'karet', h: 'Karet jatuh (kali)', f: ada(M, 'R') },
+        { k: 'id', h: 'ID Batch', f: ada(M, 'V') },
+        { k: 'tidak', h: 'Tidak dihitung', f: ada(M, 'U') }
       ]
     }
   };
@@ -828,9 +915,86 @@ if(td.length)cat.push('e. Proses yang ditandai tidak dihitung dilewati di semua 
 if(man)cat.push((td.length?'f':'e')+'. Ada '+man+' jam yang diisi manual (sel kuning di sheet Input Data dan Ukuran PN).');
 cat.forEach(c=>row([tx(c)]));
 return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" tabSelected="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="40" customWidth="1"/><col min="2" max="'+Math.max(12,6+omTampil.length*3)+'" width="12" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData><mergeCells count="'+mg.length+'">'+mg.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells><printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="landscape" fitToWidth="1" fitToHeight="0"/></worksheet>'}
+/* Excel masterbatch: Laporan, MB Input Data, MB Rincian Durasi. Angka Laporan berupa rumus ke MB Rincian Durasi, nilainya ikut disimpan. */
+function cfTidakMB(n){const R=RINCIAN.mb,tid=kolomRincian('mb','tidak'),z=4+Math.max(1,n),kata={};R.kolom.forEach((c,j)=>{if(c.g)(kata[c.g]=kata[c.g]||[]).push(xcol(j)+'5:'+xcol(j)+z)});
+return Object.keys(kata).map((t,i)=>'<conditionalFormatting sqref="'+kata[t].join(' ')+'"><cfRule type="expression" dxfId="0" priority="'+(i+1)+'"><formula>ISNUMBER(SEARCH("'+t+'",$'+tid+'5))</formula></cfRule></conditionalFormatting>').join('')}
+/* Nilai MB Rincian Durasi per baris, sama persis dengan rumus RINCIAN.mb */
+function nilaiMB(rows){const T_=(v,j)=>v[j]===''||v[j]==null?null:xTime(v[j]),isN=x=>typeof x==='number'&&isFinite(x);
+return rows.map((x,i)=>{const v=x.values,p=i?rows[i-1].values:null,t=j=>T_(v,j),tp=j=>p?T_(p,j):null,d=(a,c)=>{const m=t(a),n=t(c);return m!=null&&n!=null?n-m:null};
+const awal=String(v[6]==null?'':v[6]),num=y=>{if(y===''||y==null)return null;const n=Number(String(y).replace(',','.'));return isNaN(n)?null:n};
+return{no:num(v[0]),tipe:v[3]==null?'':String(v[3]),kg:num(v[4]),akhir:String(v[7]==null?'':v[7]),tidak:v[20]==null?'':String(v[20]),catatan:v[19]==null?'':String(v[19]),
+om:d(8,13),omTimer:d(8,9),timer:d(9,10),omPotong:d(10,11),omAnti:d(11,12),omSisa:d(12,13),conv:d(12,14),cut:d(14,16),mesin:d(14,15),opr:d(15,16),
+cycle:t(8)!=null&&tp(8)!=null&&awal===''?t(8)-tp(8):null,omTunggu:t(8)!=null&&tp(13)!=null&&awal===''?t(8)-tp(13):null,cutTunggu:t(14)!=null&&tp(16)!=null?t(14)-tp(16):null,karet:num(v[17]),
+awalB:awal!=='',mmsk:t(8)}})}
+const LAP_MB=[['cycle','Cycle line (CT Banbury)','Cycle line',[]],['om','Open Mill','Open Mill',[['omTimer','Batch masuk sampai timer mulai'],['timer','Timer'],['omPotong','Timer selesai sampai mulai potong'],['omAnti','Mulai potong sampai masuk anti tack'],['omSisa','Masuk anti tack sampai lepas dari roll']]],
+['conv','Conveyor','Conveyor',[]],['cut','Cutting dan timbang','Cutting dan timbang',[['mesin','Mesin cutting'],['opr','Operator setelah mesin selesai']]],
+['omTunggu','Open mill menunggu batch','Cycle line',[]],['cutTunggu','Cutting menunggu karet','Cycle line',[]]];
+function lapSheetMB(s,sb){const RD=RINCIAN.mb,n=Math.max(1,sb.length),Q="'"+RD.sheet+"'!",R=k=>Q+'$'+kolomRincian('mb',k)+'$5:$'+kolomRincian('mb',k)+'$'+(4+n);
+const nil=nilaiMB(sb),low=x=>String(x==null?'':x).toLowerCase(),isN=x=>typeof x==='number'&&isFinite(x);
+const med=a=>{const b=a.slice().sort((x,y)=>x-y),m=b.length>>1;return b.length%2?b[m]:(b[m-1]+b[m])/2};
+const st=a=>a.length?{med:med(a),avg:a.reduce((x,y)=>x+y,0)/a.length,min:Math.min(...a),max:Math.max(...a),n:a.length}:null;
+const qs=t=>'"'+String(t).replace(/"/g,'""')+'"',lembar=tok=>tok==='Open Mill'||tok==='Conveyor'||tok==='Cutting dan timbang';
+/* Syarat: tipe, kata tidak dihitung, tanpa batch akhir type untuk durasi lembaran */
+const syarat=(tipe,tok)=>{const f=['('+R('tipe')+'='+qs(tipe)+')'];if(tok){f.push('ISERROR(SEARCH('+qs(tok)+','+R('tidak')+'))');if(lembar(tok))f.push('('+R('akhir')+'="")')}return f.join('*')};
+const pilih=(tipe,tok)=>nil.filter(x=>low(x.tipe)===low(tipe)&&(!tok||(!low(x.tidak).includes(low(tok))&&!(lembar(tok)&&x.akhir!==''))));
+const data=(k,tipe,tok)=>pilih(tipe,tok).map(x=>x[k]).filter(isN);
+let r=0;const rows=[],mg=[];const row=(cells,ht)=>{r++;rows.push('<row r="'+r+'"'+(ht?' ht="'+ht+'" customHeight="1"':'')+'>'+cells.map((c,j)=>c?c(xcol(j)+r):'').join('')+'</row>');return r};
+const tx=(t,sty)=>ref=>'<c r="'+ref+'"'+(sty?' s="'+sty+'"':'')+' t="inlineStr"><is><t xml:space="preserve">'+xe(t)+'</t></is></c>';
+const fm=(f,v,sty,ar)=>ref=>'<c r="'+ref+'" s="'+sty+'"'+(v==null||v===''||typeof v==='string'?' t="str">':'>')+'<f'+(ar?' t="array" ref="'+ref+'"':'')+'>'+xe(f)+'</f><v>'+(v==null?'':xe(v))+'</v></c>';
+const sel=(k,cond,a,jenis,sty)=>{const g=R(k),ifc='IF('+cond+'*ISNUMBER('+g+'),'+g+')',x=st(a);
+if(jenis==='n')return fm('COUNT('+ifc+')',x?x.n:0,sty,1);const fn={med:'MEDIAN',avg:'AVERAGE',min:'MIN',max:'MAX'}[jenis];return fm('IF(COUNT('+ifc+')=0,"",'+fn+'('+ifc+'))',x&&x[jenis],sty,1)};
+const uniq=a=>{const m=new Map();a.forEach(x=>{const k=String(x).toLowerCase();if(x!==''&&x!=null&&!m.has(k))m.set(k,String(x))});return[...m.values()]};
+const tgl=uniq(sb.map(x=>x.values[1])).map(x=>{const q=String(x).split('-');return q.length===3?q[2]+'/'+q[1]+'/'+q[0]:x}),tipe=uniq(nil.filter(x=>x.no!=null).map(x=>x.tipe));
+row([tx('Laporan Time Study Masterbatch',7)],22);
+row([tx('Tanggal',12),tx(tgl.join(', '))]);row([tx('Sesi',12),tx(uniq(sb.map(x=>x.values[2])).join(', '))]);row([tx('Tipe',12),tx(tipe.join(', '))]);
+row([tx('Jumlah batch',12),fm('COUNT('+R('no')+')',nil.filter(x=>x.no!=null).length,13)]);
+tipe.forEach(t=>{const nb=pilih(t).filter(x=>x.no!=null).length;row([]);row([tx(t+' ('+nb+' batch)',23)],20);
+row([tx('Durasi per proses',12)]);row(['Proses','Median','Rata rata','Min','Max','Jumlah data'].map((h,j)=>tx(h,j===1?22:8)),30);
+let ad=0;const baris=(l,k,tok,tot)=>{const a=data(k,t,tok);if(!a.length)return;ad++;const c=syarat(t,tok);row([tx(l,tot?14:15),sel(k,c,a,'med',tot?18:17),sel(k,c,a,'avg',tot?16:10),sel(k,c,a,'min',tot?16:10),sel(k,c,a,'max',tot?16:10),sel(k,c,a,'n',tot?21:11)])};
+LAP_MB.forEach(([k,lbl,tok,sub])=>{baris(lbl,k,tok,1);sub.forEach(([k2,l2])=>baris(l2,k2,tok,0))});
+if(!ad)row([tx('Belum ada data',9)]);
+/* Kapasitas: median cycle line jadi batch per jam, dikali kg per batch */
+const cy=data('cycle',t,'Cycle line'),kgs=pilih(t).map(x=>x.kg).filter(isN);
+row([]);row([tx('Kapasitas',12)]);
+const rK=row([tx('kg/batch (median)',15),fm('IF(COUNT(IF('+syarat(t)+'*ISNUMBER('+R('kg')+'),'+R('kg')+'))=0,"",MEDIAN(IF('+syarat(t)+'*ISNUMBER('+R('kg')+'),'+R('kg')+')))',kgs.length?med(kgs):null,11,1)]);
+const rC=row([tx('Cycle line, median (mnt:dtk)',15),sel('cycle',syarat(t,'Cycle line'),cy,'med',17)]);
+const bj=cy.length&&med(cy)>0?1/(med(cy)*24):null;
+const rB=row([tx('Batch per jam = 60 dibagi cycle line (menit)',15),fm('IF(N(B'+rC+')=0,"",1/(B'+rC+'*24))',bj,6)]);
+row([tx('Kapasitas (kg/jam) = batch per jam dikali kg/batch',14),fm('IF(OR(B'+rB+'="",B'+rK+'=""),"",B'+rB+'*B'+rK+')',bj!=null&&kgs.length?bj*med(kgs):null,21)]);
+/* Perbandingan beban: median proses dibagi median cycle line */
+row([]);row([tx('Perbandingan beban (median proses dibagi median cycle line)',12)]);row(['Proses','Median','Persen sibuk'].map((h,j)=>tx(h,8)),20);
+[['om','Open Mill','Open Mill'],['cut','Cutting dan timbang','Cutting dan timbang']].forEach(([k,l,tok])=>{const a=data(k,t,tok);if(!a.length||!cy.length)return;const rr=r+1;
+row([tx(l,15),sel(k,syarat(t,tok),a,'med',10),fm('IF(OR(B'+rr+'="",B'+rC+'=""),"",B'+rr+'/B'+rC+')',med(a)/med(cy),24)])});
+/* Karet jatuh */
+const kj=pilih(t).map(x=>x.karet).filter(isN);
+row([]);row([tx('Karet jatuh',12)]);
+row([tx('Jumlah kejadian',15),fm('SUM(IF('+syarat(t)+'*ISNUMBER('+R('karet')+'),'+R('karet')+'))',kj.reduce((a,x)=>a+x,0),11,1)]);
+row([tx('Rata rata per batch',15),fm('IF(COUNT(IF('+syarat(t)+'*ISNUMBER('+R('karet')+'),'+R('karet')+'))=0,"",AVERAGE(IF('+syarat(t)+'*ISNUMBER('+R('karet')+'),'+R('karet')+')))',kj.length?kj.reduce((a,x)=>a+x,0)/kj.length:null,6,1)])});
+if(!tipe.length){row([]);row([tx('Belum ada data',9)])}
+/* Ganti type: lama open mill menunggu batch kedua */
+const gt=[];nil.forEach((x,i)=>{if(!x.awalB||x.no==null)return;const y=nil[i+1];gt.push({x,w:y&&isN(y.mmsk)&&isN(x.mmsk)?y.mmsk-x.mmsk:null})});
+row([]);row([tx('Ganti type (open mill menunggu batch kedua)',12)]);row(['Batch','Tipe','Menunggu (mnt:dtk)'].map(h=>tx(h,8)));
+if(gt.length)gt.forEach(g=>row([tx('B'+g.x.no,9),tx(g.x.tipe,9),g.w!=null?ref=>'<c r="'+ref+'" s="10"><v>'+g.w+'</v></c>':tx('',9)]));else row([tx('Tidak ada batch awal type',9)]);
+/* Batch tidak dihitung */
+const td=nil.filter(x=>x.tidak&&x.no!=null);
+row([]);row([tx('Batch tidak dihitung',12)]);row(['Batch','Tipe','Tidak dihitung','Catatan'].map(h=>tx(h,8)));mg.push('D'+r+':H'+r);
+if(td.length)td.forEach(x=>{row([tx('B'+x.no,9),tx(x.tipe,9),tx(x.tidak,9),tx(x.catatan,9)]);mg.push('D'+r+':H'+r)});else row([tx('Tidak ada',9)]);
+const man=sb.reduce((a,x)=>a+(x.manual||[]).length,0);
+row([]);row([tx('Catatan',12)]);
+const cat=['a. Durasi dalam menit:detik. Angka utama memakai median, rata rata sebagai pembanding. Setiap tipe dihitung terpisah.',
+'b. Satu lembaran dari open mill dianggap satu batch Banbury. Cycle line (Batch Masuk ke Batch Masuk berikutnya) sama dengan CT Banbury.',
+'c. Batch awal type tidak punya cycle line. Open Mill, Conveyor, dan Cutting tidak memakai batch akhir type karena lembarannya berisi sekitar 2 batch.',
+'d. Proses yang ditandai tidak dihitung dilewati. Angkanya tetap ada di MB Rincian Durasi (merah).'];
+if(man)cat.push('e. Ada '+man+' jam yang diisi manual (sel kuning di sheet MB Input Data).');
+cat.forEach(c=>row([tx(c)]));
+return'<?xml version="1.0" encoding="UTF-8" standalone="yes"?><worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetPr><pageSetUpPr fitToPage="1"/></sheetPr><sheetViews><sheetView showGridLines="0" tabSelected="1" workbookViewId="0"/></sheetViews><cols><col min="1" max="1" width="44" customWidth="1"/><col min="2" max="8" width="13" customWidth="1"/></cols><sheetData>'+rows.join('')+'</sheetData>'+(mg.length?'<mergeCells count="'+mg.length+'">'+mg.map(m=>'<mergeCell ref="'+m+'"/>').join('')+'</mergeCells>':'')+'<printOptions horizontalCentered="1"/><pageMargins left="0.5" right="0.5" top="0.6" bottom="0.6" header="0.3" footer="0.3"/><pageSetup paperSize="9" orientation="portrait" fitToWidth="1" fitToHeight="0"/></worksheet>'}
+function xlsxSheetsMB(s){const sb=mbRows(s),RD=RINCIAN.mb,tB={0:'n',1:'d',4:'n',5:'n',17:'n'};for(let j=8;j<=16;j++)tB[j]='t';
+const ww=Object.fromEntries(RD.kolom.map((x,j)=>[j,x.t==='m'?16:x.k==='id'?30:x.k==='tidak'?20:11]));
+return[['Laporan',lapSheetMB(s,sb)],['MB Input Data',xSheet({top:['Masterbatch '+(s.date||'')+', diunduh dari aplikasi versi '+VER,'Sel jam berwarna kuning terang berarti diisi manual. Durasi ada di sheet MB Rincian Durasi, nomor barisnya sama.'],head:[...HEAD_MB,'ID Batch'],rows:sb.map(x=>({values:[...x.values,x.key],manual:x.manual})),ty:tB,wide:{3:22,18:24,19:40,20:20,21:30}})],
+[RD.sheet,xSheet({top:[RD.catatan],head:RD.kolom.map(c=>c.h),form:RD.kolom,n:sb.length,wide:ww,cf:cfTidakMB(sb.length)})]]}
 function xlsxBlob(s){const tB={0:'n',1:'d',5:'n',6:'n',29:'n'};for(let j=8;j<=26;j++)tB[j]='t';
 const sb=sheetRows(s),su=sizeRows(s),sk=knifeRows(s),RD=RINCIAN.durasi,RP=RINCIAN.pn,ww=c=>Object.fromEntries(c.map((x,j)=>[j,x.t==='m'?16:x.k==='id'||x.k==='idBatch'?30:x.k==='tidak'?20:11]));
-const sh=[['Laporan',lapSheet(s,sb,su,sk)],['Input Data',xSheet({top:['Pengamatan '+(s.date||'')+', '+(s.line||'')+', diunduh dari aplikasi versi '+VER,'Sel jam berwarna kuning terang berarti diisi manual. Durasi ada di sheet Rincian Durasi dan Rincian PN, nomor barisnya sama.'],head:[...HEAD,'ID Batch'],rows:sb.map(x=>({values:[...x.values,x.key],manual:x.manual})),ty:tB,wide:{27:40,28:20,30:30}})],
+const sh=s.proc==='mb'?xlsxSheetsMB(s):[['Laporan',lapSheet(s,sb,su,sk)],['Input Data',xSheet({top:['Pengamatan '+(s.date||'')+', '+(s.line||'')+', diunduh dari aplikasi versi '+VER,'Sel jam berwarna kuning terang berarti diisi manual. Durasi ada di sheet Rincian Durasi dan Rincian PN, nomor barisnya sama.'],head:[...HEAD,'ID Batch'],rows:sb.map(x=>({values:[...x.values,x.key],manual:x.manual})),ty:tB,wide:{27:40,28:20,30:30}})],
 ['Ukuran PN',xSheet({head:['Tanggal','Line','Tipe','Batch','P/N ke','Tebal (mm)','Lebar (mm)','kg','Proses','Timbang mulai','Timbang selesai','Mulai','Selesai','ID Batch','ID P/N'],rows:su.map(x=>({values:[...x.values,x.batchKey,x.key],manual:x.manual})),ty:{0:'d',3:'n',4:'n',5:'n',6:'n',7:'n',9:'t',10:'t',11:'t',12:'t'},wide:{13:30,14:30}})],
 ['Setting Pisau',xSheet({head:['Tanggal','Line','Tipe','Batch','Untuk P/N ke','Ukuran','Mulai','Selesai','ID Batch','ID Setting'],rows:sk.map(x=>({values:[...x.values,x.batchKey,x.key]})),ty:{0:'d',3:'n',4:'n',6:'t',7:'t'},wide:{8:30,9:30}})],
 [RD.sheet,xSheet({top:[RD.catatan],head:RD.kolom.map(c=>c.h),form:RD.kolom,n:sb.length,wide:ww(RD.kolom),cf:cfTidak(sb.length)})],
@@ -840,10 +1004,13 @@ return zip([['[Content_Types].xml','<?xml version="1.0" encoding="UTF-8" standal
 ['_rels/.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+NS+'package/2006/relationships"><Relationship Id="rId1" Type="'+NS+'officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>'],
 ['xl/workbook.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><workbook xmlns="'+NS+'spreadsheetml/2006/main" xmlns:r="'+NS+'officeDocument/2006/relationships"><bookViews><workbookView activeTab="0"/></bookViews><sheets>'+sh.map((x,i)=>'<sheet name="'+x[0]+'" sheetId="'+(i+1)+'" r:id="rId'+(i+1)+'"/>').join('')+'</sheets><definedNames>'+sh.map((x,i)=>{const m=x[1].match(/<autoFilter ref="A4:([A-Z]+)(\d+)"/);return m?'<definedName name="_xlnm._FilterDatabase" localSheetId="'+i+'" hidden="1">\''+x[0]+'\'!$A$4:$'+m[1]+'$'+m[2]+'</definedName>':''}).join('')+'</definedNames><calcPr calcId="191029" fullCalcOnLoad="1"/></workbook>'],
 ['xl/_rels/workbook.xml.rels','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><Relationships xmlns="'+NS+'package/2006/relationships">'+sh.map((_,i)=>'<Relationship Id="rId'+(i+1)+'" Type="'+NS+'officeDocument/2006/relationships/worksheet" Target="worksheets/sheet'+(i+1)+'.xml"/>').join('')+'<Relationship Id="rId99" Type="'+NS+'officeDocument/2006/relationships/styles" Target="styles.xml"/></Relationships>'],
-['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="'+NS+'spreadsheetml/2006/main"><numFmts count="4"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/><numFmt numFmtId="166" formatCode="[m]:ss"/><numFmt numFmtId="167" formatCode="0.0"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FF1F4E79"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE066"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFBDD7EE"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF808080"/></left><right style="thin"><color rgb="FF808080"/></right><top style="thin"><color rgb="FF808080"/></top><bottom style="thin"><color rgb="FF808080"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="24"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" indent="1"/></xf><xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" indent="2"/></xf><xf numFmtId="166" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="166" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="166" fontId="1" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="1" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFF8CBAD"/></patternFill></fill></dxf></dxfs></styleSheet>'],
+['xl/styles.xml','<?xml version="1.0" encoding="UTF-8" standalone="yes"?><styleSheet xmlns="'+NS+'spreadsheetml/2006/main"><numFmts count="4"><numFmt numFmtId="164" formatCode="dd/mm/yyyy"/><numFmt numFmtId="165" formatCode="hh:mm:ss"/><numFmt numFmtId="166" formatCode="[m]:ss"/><numFmt numFmtId="167" formatCode="0.0"/></numFmts><fonts count="4"><font><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="11"/><name val="Calibri"/></font><font><b/><sz val="14"/><name val="Calibri"/></font><font><b/><sz val="13"/><color rgb="FF1F4E79"/><name val="Calibri"/></font></fonts><fills count="6"><fill><patternFill patternType="none"/></fill><fill><patternFill patternType="gray125"/></fill><fill><patternFill patternType="solid"><fgColor rgb="FFFFE066"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFE7E6E6"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFDDEBF7"/><bgColor indexed="64"/></patternFill></fill><fill><patternFill patternType="solid"><fgColor rgb="FFBDD7EE"/><bgColor indexed="64"/></patternFill></fill></fills><borders count="2"><border><left/><right/><top/><bottom/><diagonal/></border><border><left style="thin"><color rgb="FF808080"/></left><right style="thin"><color rgb="FF808080"/></right><top style="thin"><color rgb="FF808080"/></top><bottom style="thin"><color rgb="FF808080"/></bottom><diagonal/></border></borders><cellStyleXfs count="1"><xf numFmtId="0" fontId="0" fillId="0" borderId="0"/></cellStyleXfs><cellXfs count="25"><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0"/><xf numFmtId="0" fontId="1" fillId="3" borderId="0" xfId="0" applyFont="1" applyFill="1"/><xf numFmtId="164" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="165" fontId="0" fillId="2" borderId="0" xfId="0" applyNumberFormat="1" applyFill="1"/><xf numFmtId="166" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="167" fontId="0" fillId="0" borderId="0" xfId="0" applyNumberFormat="1"/><xf numFmtId="0" fontId="2" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="1" fillId="3" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" indent="1"/></xf><xf numFmtId="166" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="1" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="0" fontId="0" fillId="0" borderId="0" xfId="0" applyAlignment="1"><alignment horizontal="left"/></xf><xf numFmtId="0" fontId="1" fillId="0" borderId="1" xfId="0" applyFont="1" applyBorder="1" applyAlignment="1"><alignment vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="0" borderId="1" xfId="0" applyBorder="1" applyAlignment="1"><alignment vertical="center" indent="2"/></xf><xf numFmtId="166" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="166" fontId="0" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="166" fontId="1" fillId="4" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="0" fillId="4" borderId="1" xfId="0" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="4" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="1" fontId="1" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyFont="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf><xf numFmtId="0" fontId="1" fillId="5" borderId="1" xfId="0" applyFont="1" applyFill="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center" wrapText="1"/></xf><xf numFmtId="0" fontId="3" fillId="0" borderId="0" xfId="0" applyFont="1"/><xf numFmtId="9" fontId="0" fillId="0" borderId="1" xfId="0" applyNumberFormat="1" applyBorder="1" applyAlignment="1"><alignment horizontal="center" vertical="center"/></xf></cellXfs><cellStyles count="1"><cellStyle name="Normal" xfId="0" builtinId="0"/></cellStyles><dxfs count="1"><dxf><fill><patternFill><bgColor rgb="FFF8CBAD"/></patternFill></fill></dxf></dxfs></styleSheet>'],
 ...sh.map((x,i)=>['xl/worksheets/sheet'+(i+1)+'.xml',x[1]])])}
+/* nama file: proses, line, tanggal, jam mulai pengamatan. Contoh: Compound Line 3 2026-12-24 0815 */
+function jamMulai(s){let mn0=0;for(const b of s.batches)for(const e of Object.values(b.t||{}))if(e&&e.t&&(!mn0||e.t<mn0))mn0=e.t;const d=new Date(mn0||s.created||Date.now());return pad(d.getHours())+pad(d.getMinutes())}
+function namaFile(s){return((s.proc==='mb'?'Masterbatch':'Compound '+(s.line||''))+' '+(s.date||'')+' '+jamMulai(s)).replace(/[^\w .-]/g,' ').replace(/\s+/g,' ').trim()}
 function xlsxDownload(s){if(!s)return;if(isEmpty(s)){msg('Pengamatan ini belum ada isinya.');return}
-const name=('time study '+(s.date||'')+' '+(s.line||'')).replace(/[^\w .]/g,' ').replace(/\s+/g,' ').trim()+'.xlsx';
+const name=namaFile(s)+'.xlsx';
 try{const u=URL.createObjectURL(xlsxBlob(s));const a=document.createElement('a');a.href=u;a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(u),4000);msg('File Excel diunduh. Ringkasan ada di sheet Laporan, jam kuning terang berarti diisi manual.')}catch(e){msg('Gagal membuat file Excel.')}}
 
 /* riwayat */
@@ -932,7 +1099,7 @@ async function syncAll(){if(busy||!cfg.url||!navigator.onLine){setStatus();retur
 try{for(const id of [...dels]){try{await call({action:'delete',sid:id});dels=dels.filter(x=>x!==id);try{localStorage.setItem(DEL,JSON.stringify(dels))}catch(e){}}catch(e){errs.push(e);if(e.net)throw e}}
 for(const s of Object.values(S).filter(dirty).sort((a,b)=>a.created-b.created)){const v=s.updated;
 try{if(isEmpty(s)){await call({action:'delete',sid:s.id});s.synced=v;s.sent=false;s.tried=false}
-else{s.tried=true;persist();await call({action:'upsert',sid:s.id,rows:sheetRows(s),sizes:sizeRows(s),knives:knifeRows(s)});s.synced=v;s.sent=true}persist()}
+else{s.tried=true;persist();await call(s.proc==='mb'?{action:'upsertMB',sid:s.id,rows:mbRows(s)}:{action:'upsert',sid:s.id,rows:sheetRows(s),sizes:sizeRows(s),knives:knifeRows(s)});s.synced=v;s.sent=true}persist()}
 catch(e){errs.push(e);if(e.net)throw e}}}
 catch(e){}finally{if(errs.length)lastErr=String(errs[0].message||errs[0])+(errs.length>1?' (dan '+(errs.length-1)+' lainnya)':'');else lastOk=Date.now();
 busy=false;setStatus();$('#cfg-msg').textContent=lastErr?'Terakhir gagal: '+lastErr:$('#cfg-msg').textContent}}

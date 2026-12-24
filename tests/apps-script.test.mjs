@@ -323,3 +323,91 @@ test('pasangHasil: Per tipe ke bawah 100 baris, Per line di kanan dengan jeda 3 
   assert.match(kapLine[3][0][0], /AVERAGEIFS\(\$G\$14:\$G\$113,\$A\$14:\$A\$113,\$S14\)/);
   assert.ok(ops.some(o => o[0] === 'beku' && o[1] === 13));
 });
+
+/* ---------- masterbatch ---------- */
+function setupMB(pasang = true) {
+  const { B, U, P } = setup();
+  const sheets = { 'Input Data': B, 'Ukuran PN': U, 'Setting Pisau': P, 'Rincian Durasi': mockSheet(40, 42, 8, 25), 'Rincian PN': mockSheet(40, 14, 7, 25) };
+  let M = null;
+  if (pasang) {
+    M = mockSheet(40, 23, 0, 0);
+    Object.assign(M.V[4], { 9: 'Batch Masuk', 21: 'Tidak dihitung', 22: 'ID Batch' });
+    sheets['MB Input Data'] = M;
+    sheets['MB Rincian Durasi'] = mockSheet(40, 25, 9, 25);
+  }
+  const { post } = loadCodeGs(sheets);
+  return { B, M, post };
+}
+const mbRow = (sid, i, awal = '') => ({ key: `${sid}:m${i}`, values: [i + 1, '2026-12-24', 'Pagi', 'MB 01', '110', '50', awal, '', '08:00:00', ...Array(8).fill(awal ? '' : '08:01:00'), 2, '08:00:30, 08:00:40', '', ''] });
+
+test('masterbatch: ditulis ke MB Input Data saja, sheet compound tidak disentuh', () => {
+  const { B, M, post } = setupMB();
+  const sebelum = JSON.stringify(B.V);
+  const r = post({ action: 'upsertMB', sid: 'X', rows: [mbRow('X', 0, 'Ya'), mbRow('X', 1)] });
+  assert.equal(r.ok, true, r.error);
+  assert.equal(JSON.stringify(B.V), sebelum, 'Input Data compound tetap');
+  assert.deepEqual(ids(M, 22).slice(0, 3), ['X:pemisah', 'X:m0', 'X:m1']);
+  assert.equal(M.V[6][7], 'Ya', 'awal type di kolom G');
+  assert.equal(typeof M.V[6][2], 'number', 'tanggal nomor seri');
+  assert.equal(M.V[7][9], 8 / 24, 'jam jadi pecahan hari');
+  assert.equal(M.V[7][18], 2, 'karet jatuh angka');
+  assert.equal(post({ action: 'upsertMB', sid: 'X', rows: [mbRow('X', 0, 'Ya'), mbRow('X', 1)] }).ok, true);
+  assert.equal(ids(M, 22).filter(x => String(x).startsWith('X:')).length, 3, 'kirim ulang tidak dobel');
+  assert.equal(post({ action: 'delete', sid: 'X' }).ok, true);
+  assert.equal(ids(M, 22).filter(x => String(x).startsWith('X:')).length, 0, 'hapus juga mengosongkan blok masterbatch');
+});
+
+test('masterbatch: menolak kalau pasangMasterbatch belum dijalankan', () => {
+  const { post } = setupMB(false);
+  const r = post({ action: 'upsertMB', sid: 'X', rows: [mbRow('X', 0)] });
+  assert.equal(r.ok, false);
+  assert.match(r.error, /pasangMasterbatch/);
+  assert.equal(post({ action: 'delete', sid: 'X' }).ok, true, 'hapus tetap jalan tanpa sheet masterbatch');
+});
+
+test('masterbatch: judul kolom Code.gs sama dengan aplikasi, rujukan RINCIAN.mb benar', () => {
+  const html = fs.readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  const pm = vm.runInNewContext('(' + html.match(/const PM=(\[[\s\S]*?\]);/)[1] + ')');
+  const c = { console: { log() {} } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8') + '\nthis.K = KOLOM_MB; this.R = RINCIAN; this.T = TUJUAN;', c);
+  assert.equal(JSON.stringify(c.K.slice(8, 17)), JSON.stringify(pm.map(p => p.n)));
+  assert.equal(c.K.length, c.T.mb.jmlKolom);
+  const huruf = n => String.fromCharCode(64 + n);
+  const k = {}; c.R.mb.kolom.forEach((x, j) => { k[x.k] = x; });
+  assert.match(k.om.f, /'MB Input Data'!N\{r\}-'MB Input Data'!I\{r\}/, 'Open Mill I sampai N');
+  assert.match(k.cut.f, /Q\{r\}-'MB Input Data'!O\{r\}/, 'Cutting O sampai Q');
+  assert.match(k.id.f, new RegExp("'MB Input Data'!" + huruf(c.T.mb.kolomId)));
+  assert.match(k.tidak.f, /'MB Input Data'!U\{r\}/);
+  assert.equal(c.K[20], 'Tidak dihitung');
+});
+
+test('pasangMasterbatch: membuat tiga sheet masterbatch, tidak jalan dua kali', () => {
+  const ops = [], ada = { 'Input Data': 1 };
+  const sheet = n => { const sh = {
+    getName: () => n, getMaxColumns: () => 26, getMaxRows: () => 1000, insertRowsAfter() {}, insertColumnsAfter() {}, setColumnWidth() {}, setRowHeight() {}, setFrozenRows() {},
+    getConditionalFormatRules: () => [], setConditionalFormatRules: a => ops.push(['warna', n, a.length]),
+    getRange: (a, c, nr = 1, nc = 1) => { const r = new Proxy({}, { get: (_, m) => (...x) => { ops.push([m, n, a, c, x[0]]); return r; } }); return r; } };
+    return sh; };
+  const S = {};
+  const ss = { getSheetByName: n => S[n] || (ada[n] ? sheet(n) : null), insertSheet: n => (S[n] = sheet(n)) };
+  const c = { SpreadsheetApp: { getActive: () => ss, newConditionalFormatRule: aturanTiruan }, console: { log() {} } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), c);
+  vm.runInContext('pasangMasterbatch()', c);
+  assert.deepEqual(Object.keys(S), ['MB Input Data', 'MB Rincian Durasi', 'MB Hasil']);
+  const judul = ops.find(o => o[0] === 'setValues' && o[1] === 'MB Input Data' && o[2] === 4)[4][0];
+  assert.equal(judul.length, 22);
+  assert.equal(judul[21], 'ID Batch');
+  const rumus = ops.find(o => o[0] === 'setFormulas' && o[1] === 'MB Rincian Durasi')[4];
+  assert.equal(rumus.length, 200);
+  assert.match(rumus[0][8], /^=IF\(AND\(ISNUMBER\('MB Input Data'!I5\)/);
+  assert.ok(ops.some(o => o[0] === 'warna' && o[1] === 'MB Rincian Durasi' && o[2] === 4), 'warna merah untuk 4 kelompok');
+  const auto = ops.find(o => o[0] === 'setFormula' && o[1] === 'MB Hasil');
+  assert.match(auto[4], /SORT\(UNIQUE\(FILTER\('MB Rincian Durasi'!D5:D204/);
+  const cyc = ops.find(o => o[0] === 'setFormulas' && o[1] === 'MB Hasil' && o[3] === 4)[4];
+  assert.match(cyc[0][0], /SEARCH\("Cycle line"/);
+  const om = ops.find(o => o[0] === 'setFormulas' && o[1] === 'MB Hasil' && o[3] === 7)[4];
+  assert.match(om[0][0], /\$H\$5:\$H\$204=""/, 'Open Mill tanpa batch akhir type');
+  assert.throws(() => vm.runInContext('pasangMasterbatch()', c), /sudah ada/);
+});

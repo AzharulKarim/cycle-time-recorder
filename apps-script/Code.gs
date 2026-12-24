@@ -52,8 +52,15 @@ const CATATAN_UKURAN = 'Satu baris untuk satu P/N, diisi otomatis oleh aplikasi,
 const TUJUAN = {
   batch: { sheet: 'Input Data', barisAwal: 5, jmlKolom: 30, kolomId: 31, pemisah: true, kolomTanggal: 2, batas: { sheet: 'Rincian Durasi', kolom: 8 } },
   ukuran: { sheet: 'Ukuran PN', barisAwal: 5, jmlKolom: 13, kolomIdBatch: 14, kolomId: 15, pemisah: false, kolomTanggal: 1, batas: { sheet: 'Rincian PN', kolom: 7 } },
+  mb: { sheet: 'MB Input Data', barisAwal: 5, jmlKolom: 21, kolomId: 22, pemisah: true, kolomTanggal: 2, batas: { sheet: 'MB Rincian Durasi', kolom: 9 } },
   pisau: { sheet: 'Setting Pisau', barisAwal: 5, jmlKolom: 8, kolomIdBatch: 9, kolomId: 10, pemisah: false, kolomTanggal: 1, batas: { baris: 404 } }
 };
+
+// Kolom A sampai U sheet MB Input Data (masterbatch), sama persis dengan HEAD_MB di aplikasi. ID Batch di kolom V.
+const KOLOM_MB = ['No', 'Tanggal', 'Sesi', 'Tipe', 'kg/batch', 'Target berat tumpukan (kg)', 'Awal type', 'Akhir type',
+  'Batch Masuk', 'Timer Mulai', 'Timer Selesai', 'Mulai Potong', 'Masuk Anti Tack',
+  'Lepas dari Roll', 'Masuk Cutting', 'Keluar Cutting',
+  'Operator Selesai', 'Karet jatuh', 'Jam karet jatuh', 'Catatan', 'Tidak dihitung'];
 
 /*RINCIAN*/
 // Daftar kolom perhitungan. Sama persis dengan yang ada di aplikasi (index.html).
@@ -62,6 +69,8 @@ const RINCIAN = (function () {
   const I = "'Input Data'!", U = "'Ukuran PN'!", SP = "'Setting Pisau'!", RP = "'Rincian PN'!";
   const ada = (s, c) => 'IF(' + s + c + '{r}="","",' + s + c + '{r})';
   const sel = (a, b) => 'IF(AND(ISNUMBER(' + I + a + '{r}),ISNUMBER(' + I + b + '{r})),' + I + b + '{r}-' + I + a + '{r},"")';
+  const M = "'MB Input Data'!";
+  const selM = (a, b) => 'IF(AND(ISNUMBER(' + M + a + '{r}),ISNUMBER(' + M + b + '{r})),' + M + b + '{r}-' + M + a + '{r},"")';
   const pn = c => 'IF(' + I + 'AE{r}="","",IF(COUNTIFS(' + RP + '$O$5:$O$404,' + I + 'AE{r},' + RP + '$' + c + '$5:$' + c + '$404,">=0")=0,"",SUMIFS(' + RP + '$' + c + '$5:$' + c + '$404,' + RP + '$O$5:$O$404,' + I + 'AE{r})))';
   return {
     durasi: {
@@ -132,6 +141,36 @@ const RINCIAN = (function () {
         { k: 'idBatch', h: 'ID Batch', f: ada(U, 'N') },
         { k: 'id', h: 'ID P/N', f: ada(U, 'O') }
       ]
+    },
+    mb: {
+      sheet: 'MB Rincian Durasi', sumber: 'MB Input Data', awal: 5, akhir: 204,
+      catatan: 'Masterbatch, satu baris untuk satu batch yang masuk open mill, nomor barisnya sama dengan MB Input Data. Semua kolom berisi rumus, jangan diisi tangan. Durasi dalam menit:detik.',
+      kolom: [
+        { k: 'no', h: 'No', f: ada(M, 'A') },
+        { k: 'tgl', h: 'Tanggal', f: ada(M, 'B'), t: 'd' },
+        { k: 'sesi', h: 'Sesi', f: ada(M, 'C') },
+        { k: 'tipe', h: 'Tipe', f: ada(M, 'D') },
+        { k: 'kg', h: 'kg/batch', f: ada(M, 'E') },
+        { k: 'target', h: 'Target berat tumpukan (kg)', f: ada(M, 'F') },
+        { k: 'awal', h: 'Awal type', f: ada(M, 'G') },
+        { k: 'akhir', h: 'Akhir type', f: ada(M, 'H') },
+        { k: 'om', h: 'Open Mill total (I → N)', f: selM('I', 'N'), t: 'm', g: 'Open Mill' },
+        { k: 'omTimer', h: 'Batch masuk sampai timer mulai (I → J)', f: selM('I', 'J'), t: 'm', g: 'Open Mill' },
+        { k: 'timer', h: 'Timer (J → K)', f: selM('J', 'K'), t: 'm', g: 'Open Mill' },
+        { k: 'omPotong', h: 'Timer selesai sampai mulai potong (K → L)', f: selM('K', 'L'), t: 'm', g: 'Open Mill' },
+        { k: 'omAnti', h: 'Mulai potong sampai masuk anti tack (L → M)', f: selM('L', 'M'), t: 'm', g: 'Open Mill' },
+        { k: 'omSisa', h: 'Masuk anti tack sampai lepas dari roll (M → N)', f: selM('M', 'N'), t: 'm', g: 'Open Mill' },
+        { k: 'conv', h: 'Conveyor (M → O)', f: selM('M', 'O'), t: 'm', g: 'Conveyor' },
+        { k: 'cut', h: 'Cutting dan timbang total (O → Q)', f: selM('O', 'Q'), t: 'm', g: 'Cutting dan timbang' },
+        { k: 'mesin', h: 'Mesin cutting (O → P)', f: selM('O', 'P'), t: 'm', g: 'Cutting dan timbang' },
+        { k: 'opr', h: 'Operator setelah mesin selesai (P → Q)', f: selM('P', 'Q'), t: 'm', g: 'Cutting dan timbang' },
+        { k: 'cycle', h: 'Cycle line (I batch ini dikurangi I batch sebelumnya, bukan awal type)', f: 'IF(AND(ISNUMBER(' + M + 'I{r}),ISNUMBER(' + M + 'I{p}),' + M + 'G{r}=""),' + M + 'I{r}-' + M + 'I{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'omTunggu', h: 'Open mill menunggu batch (I batch ini dikurangi N batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + M + 'I{r}),ISNUMBER(' + M + 'N{p}),' + M + 'G{r}=""),' + M + 'I{r}-' + M + 'N{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'cutTunggu', h: 'Cutting menunggu karet (O batch ini dikurangi Q batch sebelumnya)', f: 'IF(AND(ISNUMBER(' + M + 'O{r}),ISNUMBER(' + M + 'Q{p})),' + M + 'O{r}-' + M + 'Q{p},"")', t: 'm', g: 'Cycle line' },
+        { k: 'karet', h: 'Karet jatuh (kali)', f: ada(M, 'R') },
+        { k: 'id', h: 'ID Batch', f: ada(M, 'V') },
+        { k: 'tidak', h: 'Tidak dihitung', f: ada(M, 'U') }
+      ]
     }
   };
 })();
@@ -148,6 +187,22 @@ function doPost(e) {
     const d = JSON.parse(e.postData.contents);
     if (d.secret !== KODE_RAHASIA) return out({ ok: false, error: 'Kode rahasia salah' });
     const ss = SpreadsheetApp.getActive();
+    // Masterbatch punya sheet sendiri, sheet compound tidak disentuh
+    if (d.action === 'upsertMB') {
+      const shM = ss.getSheetByName(TUJUAN.mb.sheet);
+      if (!shM || !ss.getSheetByName(RINCIAN.mb.sheet)) return out({ ok: false, error: 'Sheet masterbatch belum ada. Jalankan fungsi pasangMasterbatch di Apps Script.' });
+      const salahM = cekSusunanMB(shM);
+      if (salahM) return out({ ok: false, error: salahM });
+      const mb = (d.rows || []).map(r => ({ id: r.key, nilai: ubahMB(r.values), manual: r.manual || [] }));
+      const rM = rencana(shM, TUJUAN.mb, d.sid, mb.length);
+      if (!rM.ok) return out(rM);
+      tulis(shM, TUJUAN.mb, d.sid, rM, mb);
+      return out({ ok: true, baris: rM.r0, jumlah: mb.length });
+    }
+    if (d.action === 'delete') {
+      const shM = ss.getSheetByName(TUJUAN.mb.sheet);
+      if (shM && !cekSusunanMB(shM)) hapusBlok(shM, TUJUAN.mb, d.sid);
+    }
     for (const t of [TUJUAN.batch, TUJUAN.ukuran, TUJUAN.pisau]) {
       if (!ss.getSheetByName(t.sheet)) return out({ ok: false, error: 'Sheet "' + t.sheet + '" tidak ditemukan' });
     }
@@ -202,6 +257,15 @@ function cekSusunan(shB, shU, shP) {
   return '';
 }
 
+function cekSusunanMB(sh) {
+  const cek = [[4, TUJUAN.mb.kolomId, 'ID Batch'], [4, 21, 'Tidak dihitung'], [4, 9, 'Batch Masuk']];
+  for (const [r, c, isi] of cek) {
+    const v = String(sh.getRange(r, c).getValue()).trim();
+    if (v !== isi) return 'Susunan sheet ' + sh.getName() + ' belum sesuai versi ini (' + hurufKolom(c) + r + ' berisi "' + v + '", seharusnya "' + isi + '").';
+  }
+  return '';
+}
+
 function out(o) {
   return ContentService.createTextOutput(JSON.stringify(o)).setMimeType(ContentService.MimeType.JSON);
 }
@@ -231,6 +295,17 @@ function ubahBatch(v) {
     if (j === 1) return serialTanggal(x);
     if (j === 0 || j === 5 || j === 6 || j === 29) return angka(x);
     if (j >= 8 && j <= 26) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
+    return typeof x === 'string' ? teks(x) : x;
+  });
+}
+
+// MB Input Data: 0 No, 1 Tanggal, 4 kg/batch, 5 Target, 8 sampai 16 jam titik, 17 Karet jatuh
+function ubahMB(v) {
+  return (v || []).map((x, j) => {
+    if (x === '' || x === null || x === undefined) return '';
+    if (j === 1) return serialTanggal(x);
+    if (j === 0 || j === 4 || j === 5 || j === 17) return angka(x);
+    if (j >= 8 && j <= 16) { const p = String(x).split(':').map(Number); return (p[0] * 3600 + p[1] * 60 + (p[2] || 0)) / 86400; }
     return typeof x === 'string' ? teks(x) : x;
   });
 }
@@ -748,3 +823,97 @@ function pasangHasil() {
   return pesan;
 }
 
+/* ---------- masterbatch (sekali jalan) ---------- */
+
+/**
+ * Jalankan sekali dari editor Apps Script sebelum memakai masterbatch.
+ * Membuat sheet MB Input Data, MB Rincian Durasi, dan MB Hasil. Sheet compound tidak disentuh.
+ */
+function pasangMasterbatch() {
+  const ss = SpreadsheetApp.getActive();
+  for (const n of [TUJUAN.mb.sheet, RINCIAN.mb.sheet, 'MB Hasil']) {
+    if (ss.getSheetByName(n)) throw new Error('Sheet ' + n + ' sudah ada, tidak ada yang diubah.');
+  }
+  const R = RINCIAN.mb, n = R.akhir - R.awal + 1;
+  // 1. MB Input Data: data mentah dari aplikasi
+  const shM = ss.insertSheet(TUJUAN.mb.sheet);
+  const nk = KOLOM_MB.length + 1;
+  if (shM.getMaxColumns() < nk) shM.insertColumnsAfter(shM.getMaxColumns(), nk - shM.getMaxColumns());
+  if (shM.getMaxRows() < R.akhir) shM.insertRowsAfter(shM.getMaxRows(), R.akhir - shM.getMaxRows());
+  shM.getRange('A1').setValue('Masterbatch, diisi otomatis oleh aplikasi, satu baris untuk satu batch yang masuk open mill. Sel kuning terang adalah jam yang diisi manual.');
+  shM.getRange('A2').setValue('Satu lembaran dari open mill dianggap satu batch Banbury. Durasi ada di sheet MB Rincian Durasi, baris yang sama.');
+  shM.getRange(4, 1, 1, nk).setValues([KOLOM_MB.concat(['ID Batch'])]).setFontWeight('bold').setBackground('#d9e1f2').setWrap(true).setVerticalAlignment('top');
+  shM.getRange(R.awal, 1, n, KOLOM_MB.length).setBackground(WARNA_ISIAN);
+  shM.getRange(R.awal, 2, n, 1).setNumberFormat('dd/mm/yyyy');
+  shM.getRange(R.awal, 9, n, 9).setNumberFormat('hh:mm:ss');
+  shM.setColumnWidth(nk, 220);
+  shM.setFrozenRows(4);
+  // 2. MB Rincian Durasi: rumus
+  const shD = ss.insertSheet(R.sheet);
+  tulisRincian(shD, 'mb');
+  pasangWarnaTidakMB(shD);
+  // 3. MB Hasil: median per tipe
+  pasangHasilMB(ss.insertSheet('MB Hasil'));
+  const pesan = 'Selesai: sheet ' + TUJUAN.mb.sheet + ', ' + R.sheet + ', dan MB Hasil dibuat.';
+  console.log(pesan);
+  return pesan;
+}
+
+// Warna merah untuk angka masterbatch yang ditandai tidak dihitung. Kata di kolom Tidak dihitung sama dengan nama kelompok.
+function pasangWarnaTidakMB(sh) {
+  const R = RINCIAN.mb, tid = kolomRincian('mb', 'tidak'), n = R.akhir - R.awal + 1, kata = {};
+  R.kolom.forEach((c, j) => { if (c.g) (kata[c.g] = kata[c.g] || []).push(j + 1); });
+  const aturan = sh.getConditionalFormatRules();
+  Object.keys(kata).forEach(t => {
+    aturan.push(SpreadsheetApp.newConditionalFormatRule()
+      .whenFormulaSatisfied('=ISNUMBER(SEARCH("' + t + '",$' + tid + R.awal + '))')
+      .setBackground(WARNA_TIDAK)
+      .setRanges(kata[t].map(j => sh.getRange(R.awal, j, n, 1)))
+      .build());
+  });
+  sh.setConditionalFormatRules(aturan);
+}
+
+const HASIL_MB = { mulai: 5, baris: 50 };
+function pasangHasilMB(sh) {
+  const R = RINCIAN.mb, a = HASIL_MB.mulai, z = a + HASIL_MB.baris - 1;
+  const RD = "'" + R.sheet + "'!", rg = k => RD + '$' + kolomRincian('mb', k) + '$' + R.awal + ':$' + kolomRincian('mb', k) + '$' + R.akhir;
+  const lembar = { 'Open Mill': 1, 'Conveyor': 1, 'Cutting dan timbang': 1 };
+  const med = (k, r) => {
+    const c = R.kolom.find(x => x.k === k), tok = c.g;
+    return '=IF($A' + r + '="","",ARRAYFORMULA(IFERROR(MEDIAN(IF((' + rg('tipe') + '=$A' + r + ')*ISNUMBER(' + rg(k) + ')' +
+      (tok ? '*ISERROR(SEARCH("' + tok + '",' + rg('tidak') + '))' : '') + (lembar[tok] ? '*(' + rg('akhir') + '="")' : '') + ',' + rg(k) + ')),"")))';
+  };
+  const kolom = [
+    ['Tipe', null],
+    ['Jumlah batch', r => '=IF($A' + r + '="","",SUMPRODUCT((' + rg('tipe') + '=$A' + r + ')*ISNUMBER(' + rg('no') + ')))', '0'],
+    ['kg/batch', r => '=IF($A' + r + '="","",ARRAYFORMULA(IFERROR(MEDIAN(IF((' + rg('tipe') + '=$A' + r + ')*ISNUMBER(' + rg('kg') + '),' + rg('kg') + ')),"")))', '0.##'],
+    ['Cycle line (mnt:dtk)', r => med('cycle', r), '[m]:ss'],
+    ['Batch/jam', r => '=IF(N(D' + r + ')=0,"",1/(D' + r + '*24))', '0.0'],
+    ['Kapasitas (kg/jam)', r => '=IF(OR(E' + r + '="",C' + r + '=""),"",E' + r + '*C' + r + ')', '0'],
+    ['Open Mill (mnt:dtk)', r => med('om', r), '[m]:ss'],
+    ['Conveyor (mnt:dtk)', r => med('conv', r), '[m]:ss'],
+    ['Cutting dan timbang (mnt:dtk)', r => med('cut', r), '[m]:ss'],
+    ['Mesin cutting (mnt:dtk)', r => med('mesin', r), '[m]:ss'],
+    ['Open mill menunggu batch (mnt:dtk)', r => med('omTunggu', r), '[m]:ss'],
+    ['Cutting menunggu karet (mnt:dtk)', r => med('cutTunggu', r), '[m]:ss'],
+    ['Karet jatuh per batch', r => '=IF($A' + r + '="","",ARRAYFORMULA(IFERROR(AVERAGE(IF((' + rg('tipe') + '=$A' + r + ')*ISNUMBER(' + rg('karet') + '),' + rg('karet') + ')),"")))', '0.0']
+  ];
+  if (sh.getMaxColumns() < kolom.length) sh.insertColumnsAfter(sh.getMaxColumns(), kolom.length - sh.getMaxColumns());
+  if (sh.getMaxRows() < z) sh.insertRowsAfter(sh.getMaxRows(), z - sh.getMaxRows());
+  sh.getRange('A1').setValue('Hasil masterbatch').setFontWeight('bold').setFontSize(14);
+  sh.getRange('A2').setValue('Tipe terisi otomatis dari MB Rincian Durasi. Semua angka median, angka yang ditandai tidak dihitung dilewati. Open Mill, Conveyor, dan Cutting tidak memakai batch akhir type. Cycle line sama dengan CT Banbury.');
+  sh.getRange(a - 1, 1, 1, kolom.length).setValues([kolom.map(x => x[0])]).setFontWeight('bold').setBackground('#d9e1f2').setWrap(true).setVerticalAlignment('middle').setHorizontalAlignment('center');
+  sh.setRowHeight(a - 1, 48);
+  sh.getRange(a, 1).setFormula('=IFERROR(SORT(UNIQUE(FILTER(' + RD + 'D' + R.awal + ':D' + R.akhir + ',(' + RD + 'D' + R.awal + ':D' + R.akhir + '<>"")*ISNUMBER(' + RD + 'A' + R.awal + ':A' + R.akhir + ')))),"")');
+  kolom.forEach(([, f, fmt], j) => {
+    if (!f) return;
+    const rumus = [];
+    for (let r = a; r <= z; r++) rumus.push([f(r)]);
+    sh.getRange(a, j + 1, HASIL_MB.baris, 1).setFormulas(rumus).setNumberFormat(fmt);
+  });
+  sh.getRange(a, 1, HASIL_MB.baris, kolom.length).setBackground('#ededed');
+  sh.setColumnWidth(1, 190);
+  for (let c = 2; c <= kolom.length; c++) sh.setColumnWidth(c, 105);
+  sh.setFrozenRows(a - 1);
+}
