@@ -155,6 +155,7 @@ const RINCIAN = (function () {
         { k: 'awal', h: 'Awal type', f: ada(M, 'G') },
         { k: 'akhir', h: 'Akhir type', f: ada(M, 'H') },
         { k: 'om', h: 'Open Mill total (I → N)', f: selM('I', 'N'), t: 'm', g: 'Open Mill' },
+        { k: 'omKePotong', h: 'Batch masuk sampai mulai potong (I → L)', f: selM('I', 'L'), t: 'm', g: 'Open Mill' },
         { k: 'omTimer', h: 'Batch masuk sampai timer mulai (I → J)', f: selM('I', 'J'), t: 'm', g: 'Open Mill' },
         { k: 'timer', h: 'Timer (J → K)', f: selM('J', 'K'), t: 'm', g: 'Open Mill' },
         { k: 'omPotong', h: 'Timer selesai sampai mulai potong (K → L)', f: selM('K', 'L'), t: 'm', g: 'Open Mill' },
@@ -916,4 +917,31 @@ function pasangHasilMB(sh) {
   sh.setColumnWidth(1, 190);
   for (let c = 2; c <= kolom.length; c++) sh.setColumnWidth(c, 105);
   sh.setFrozenRows(a - 1);
+}
+
+/**
+ * Jalankan sekali kalau sheet masterbatch dibuat dengan versi 1.16.0.
+ * Menambah kolom "Batch masuk sampai mulai potong" di MB Rincian Durasi (kolom J) dan membuat ulang MB Hasil.
+ * MB Input Data tidak disentuh, jadi data yang sudah ada tetap.
+ */
+function pasangMBMulaiPotong() {
+  const ss = SpreadsheetApp.getActive(), R = RINCIAN.mb;
+  const shM = ss.getSheetByName(TUJUAN.mb.sheet), shD = ss.getSheetByName(R.sheet), shH = ss.getSheetByName('MB Hasil');
+  if (!shM || !shD || !shH) throw new Error('Sheet masterbatch belum lengkap. Jalankan pasangMasterbatch dulu.');
+  const j = R.kolom.findIndex(c => c.k === 'omKePotong') + 1;
+  const ada = String(shD.getRange(4, j).getValue()).trim();
+  if (ada === R.kolom[j - 1].h) throw new Error('Kolom ' + ada + ' sudah ada, tidak ada yang diubah.');
+  if (ada !== R.kolom[j].h) throw new Error('Susunan ' + R.sheet + ' tidak dikenal (' + hurufKolom(j) + '4 berisi "' + ada + '"), tidak ada yang diubah.');
+  // 1. MB Rincian Durasi: sisipkan kolom, tulis ulang semua judul dan rumus, pasang ulang warna merah
+  shD.insertColumnBefore(j);
+  tulisRincian(shD, 'mb');
+  shD.setConditionalFormatRules([]);
+  pasangWarnaTidakMB(shD);
+  // 2. MB Hasil hanya berisi rumus, dibuat ulang di posisi yang sama
+  const pos = shH.getIndex();
+  ss.deleteSheet(shH);
+  pasangHasilMB(ss.insertSheet('MB Hasil', pos - 1));
+  const pesan = 'Selesai: kolom ' + R.kolom[j - 1].h + ' ditambah di ' + R.sheet + ' kolom ' + hurufKolom(j) + ', MB Hasil dibuat ulang. MB Input Data tidak diubah.';
+  console.log(pesan);
+  return pesan;
 }

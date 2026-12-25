@@ -411,3 +411,25 @@ test('pasangMasterbatch: membuat tiga sheet masterbatch, tidak jalan dua kali', 
   assert.match(om[0][0], /\$H\$5:\$H\$204=""/, 'Open Mill tanpa batch akhir type');
   assert.throws(() => vm.runInContext('pasangMasterbatch()', c), /sudah ada/);
 });
+
+test('pasangMBMulaiPotong: sisip kolom di MB Rincian Durasi, MB Hasil dibuat ulang, MB Input Data tidak disentuh', () => {
+  const ops = [], S = {}, judulJ = { v: 'Batch masuk sampai timer mulai (I → J)' };
+  const sheet = (n, i) => ({
+    getName: () => n, getIndex: () => i, getMaxColumns: () => 26, getMaxRows: () => 1000, insertRowsAfter() {}, insertColumnsAfter() {}, setColumnWidth() {}, setRowHeight() {}, setFrozenRows() {},
+    insertColumnBefore: c => ops.push(['sisip', n, c]), getConditionalFormatRules: () => [], setConditionalFormatRules: a => ops.push(['warna', n, a.length]),
+    getRange: (a, c) => { const r = new Proxy({}, { get: (_, m) => m === 'getValue' ? () => (n === 'MB Rincian Durasi' && a === 4 && c === 10 ? judulJ.v : '') : (...x) => { ops.push([m, n, a, c, x[0]]); return r; } }); return r; } });
+  ['MB Input Data', 'MB Rincian Durasi', 'MB Hasil'].forEach((n, i) => { S[n] = sheet(n, i + 14); });
+  const ss = { getSheetByName: n => S[n] || null, deleteSheet: sh => { ops.push(['hapus', sh.getName()]); delete S[sh.getName()]; }, insertSheet: (n, i) => { ops.push(['baru', n, i]); return (S[n] = sheet(n, i + 1)); } };
+  const c = { SpreadsheetApp: { getActive: () => ss, newConditionalFormatRule: aturanTiruan }, console: { log() {} } };
+  vm.createContext(c);
+  vm.runInContext(fs.readFileSync(new URL('../apps-script/Code.gs', import.meta.url), 'utf8'), c);
+  vm.runInContext('pasangMBMulaiPotong()', c);
+  assert.ok(ops.some(o => o[0] === 'sisip' && o[1] === 'MB Rincian Durasi' && o[2] === 10), 'kolom J disisipkan');
+  assert.ok(!ops.some(o => o[1] === 'MB Input Data'), 'MB Input Data tidak disentuh');
+  assert.ok(ops.some(o => o[0] === 'hapus' && o[1] === 'MB Hasil') && ops.some(o => o[0] === 'baru' && o[1] === 'MB Hasil' && o[2] === 15), 'MB Hasil dibuat ulang di posisi sama');
+  const rumus = ops.find(o => o[0] === 'setFormulas' && o[1] === 'MB Rincian Durasi')[4];
+  assert.match(rumus[0][9], /'MB Input Data'!L5-'MB Input Data'!I5/, 'kolom J: Batch Masuk sampai Mulai Potong');
+  assert.match(rumus[0][19], /'MB Input Data'!I5-'MB Input Data'!I4/, 'cycle line pindah ke kolom T');
+  judulJ.v = 'Batch masuk sampai mulai potong (I → L)';
+  assert.throws(() => vm.runInContext('pasangMBMulaiPotong()', c), /sudah ada/);
+});

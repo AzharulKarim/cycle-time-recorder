@@ -761,7 +761,7 @@ test('urungkan langsung menghapus jeda pencet dobel, untuk tombol batch dan Siri
 });
 
 /* ---------- masterbatch ---------- */
-async function mulaiMB(tipe = 'MB 01', { kg = '110', tgt = '50', awal = true } = {}) {
+async function mulaiMB(tipe = 'MB 01', { kg = '110', tgt = '50', awal = true, timer = true } = {}) {
   await page.selectOption('#f-proc', 'mb');
   assert.ok(await page.isHidden('#w-line'), 'masterbatch tidak memilih line');
   await page.click('#b-setup');
@@ -769,6 +769,7 @@ async function mulaiMB(tipe = 'MB 01', { kg = '110', tgt = '50', awal = true } =
   await page.fill('[data-f=tipe]', tipe);
   await page.fill('[data-f=kg]', kg);
   await page.fill('[data-f=tgt]', tgt);
+  if (timer) await page.check('[data-f=timer]');
   if (awal) await page.check('[data-f=awal]');
   await page.click('[data-a=meta]');
 }
@@ -840,7 +841,7 @@ test('masterbatch: Excel dengan nama baru, sheet masterbatch, dan Laporan per ti
   const lap = sel(z['xl/worksheets/sheet1.xml']);
   const r = barisLap(lap, 'Cycle line (CT Banbury)');
   assert.ok(r, 'baris cycle line ada');
-  assert.match(lap['B' + r].f, /MEDIAN\(IF\(.*'MB Rincian Durasi'!\$S\$5:\$S\$7/);
+  assert.match(lap['B' + r].f, /MEDIAN\(IF\(.*'MB Rincian Durasi'!\$T\$5:\$T\$7/);
   assert.ok(lap['B' + r].v, 'nilai tersimpan');
   const inp = sel(z['xl/worksheets/sheet2.xml']);
   const cyc = [6, 7].map(q => Number(inp['I' + q].v) - Number(inp['I' + (q - 1)].v)).sort((a, b) => a - b);
@@ -858,4 +859,31 @@ test('nama file Excel compound: proses, line, tanggal, jam mulai pengamatan', as
   await page.locator('[data-h=tog]').first().click();
   const [dl] = await Promise.all([page.waitForEvent('download'), page.click('[data-h=xlsx]')]);
   assert.equal(dl.suggestedFilename(), 'Compound Line 1 ' + (await dataMB()).date + ' 0801.xlsx');
+});
+
+test('masterbatch tanpa timer: bawaan 7 titik, Pakai timer menambah Timer Mulai dan Timer Selesai, terbawa ke batch berikutnya', async () => {
+  await pakaiJam();
+  await mulaiMB('MB 01', { awal: false, timer: false });
+  const nama = async () => (await page.locator('.pt .nm').allInnerTexts()).map(t => t.split('\n')[0].trim());
+  assert.deepEqual(await nama(), ['Batch Masuk', 'Mulai Potong', 'Masuk Anti Tack', 'Lepas dari Roll'], 'kelompok Open Mill tanpa timer');
+  assert.match((await page.locator('.gh').allInnerTexts()).join('|'), /Open Mill\s*0\/4.*Cutting dan Timbang\s*0\/3/s, 'total 7 titik');
+  await page.click('#b-sir');
+  await page.clock.fastForward(60000);
+  await tekan('#b-next');
+  let s = await dataMB();
+  assert.ok(s.batches[0].t.mpt && !s.batches[0].t.mtm, 'langsung ke Mulai Potong');
+  await page.click('#btabs [data-i="0"]');
+  await page.click('[data-a=meta]');
+  await page.check('[data-f=timer]');
+  await page.click('[data-a=meta]');
+  assert.ok((await nama()).includes('Timer Mulai') && (await nama()).includes('Timer Selesai'));
+  await page.click('#btabs [data-i="new"]');
+  s = await dataMB();
+  assert.equal(s.batches[1].timer, true, 'pilihan timer terbawa ke batch baru');
+  await page.click('#btabs [data-i="0"]');
+  await tekan('#b-next'); // Masuk Anti Tack
+  await tekan('#b-next'); // Lepas dari Roll
+  await page.click('[data-a=tsum]');
+  await page.click('[data-tid=om]');
+  assert.match(await page.innerText('.tdet'), /Batch masuk sampai mulai potong/);
 });

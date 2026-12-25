@@ -343,13 +343,13 @@ const PN=Object.fromEntries([...P,...PM].map(p=>[p.k,p]));
 const isMB=b=>!!(b&&b.mb);
 
 const UO={},MO=new Set();let fromHist=false;
-const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.16.0';
+const KEY='ct2.sessions',CUR='ct2.current',CFG='ct2.cfg',DEL='ct2.deleted',VER='1.17.0';
 let S={},cur=null,cfg={url:'',secret:''},dels=[];
 try{cfg=Object.assign(cfg,JSON.parse(localStorage.getItem(CFG)||'{}'))}catch(e){}
 try{dels=JSON.parse(localStorage.getItem(DEL)||'[]')||[]}catch(e){}
 try{S=JSON.parse(localStorage.getItem(KEY)||'{}')||{}}catch(e){S={}}
 try{cur=localStorage.getItem(CUR)}catch(e){}
-const newBatch=prev=>({id:uid(),tipe:prev?prev.tipe:'',kg:prev?prev.kg:'60',tgt:prev?prev.tgt||'':'',mb:prev?!!prev.mb:false,pn:prev?prev.pn:'1',sesi:prev?prev.sesi:(new Date().getHours()<12?'Pagi':'Siang'),cal:prev?prev.cal:true,sz:prev&&prev.sz?JSON.parse(JSON.stringify(prev.sz)):[],note:'',t:{}});
+const newBatch=prev=>({id:uid(),tipe:prev?prev.tipe:'',kg:prev?prev.kg:'60',tgt:prev?prev.tgt||'':'',mb:prev?!!prev.mb:false,timer:prev?!!prev.timer:false,pn:prev?prev.pn:'1',sesi:prev?prev.sesi:(new Date().getHours()<12?'Pagi':'Siang'),cal:prev?prev.cal:true,sz:prev&&prev.sz?JSON.parse(JSON.stringify(prev.sz)):[],note:'',t:{}});
 const pnN=b=>Math.max(1,Math.min(20,parseInt(b.pn,10)||1));
 const szArr=b=>{const n=pnN(b),a=(b.sz||[]).slice(0,n).map(z=>({t:z.t||'',l:z.l||''}));while(a.length<n)a.push({t:'',l:''});return a};
 const szText=b=>szArr(b).filter(z=>z.t||z.l).map(z=>(z.t||'?')+'x'+(z.l||'?')).join('; ');
@@ -401,7 +401,7 @@ const useCal=b=>ses().line!=='Line 3'||b.cal!==false;
 const shown=(b,p)=>useCal(b)?!p.nocal:!p.cal;
 /* titik per P/N: injection Masuk Callender dan Ujung Belakang Masuk Conveyor, non injection Mulai Potong Sleeting dan Ujung Belakang Keluar Open Mill */
 const perSet=b=>useCal(b)?['mcal','ubc']:['mps','ubo'];
-function pts(b){if(isMB(b))return(b.awal?PM.slice(0,1):PM).map(p=>({key:p.k,p,pn:0}));const n=pnN(b),[S0,E0]=perSet(b),out=[];
+function pts(b){if(isMB(b))return(b.awal?PM.slice(0,1):PM.filter(p=>b.timer||(p.k!=='mtm'&&p.k!=='mts'))).map(p=>({key:p.k,p,pn:0}));const n=pnN(b),[S0,E0]=perSet(b),out=[];
 for(const p of P){if(!shown(b,p))continue;
 if(p.k===S0){out.push({key:S0+'#1',p,pn:1});continue}
 if(p.k===E0){out.push({key:E0+'#1',p,pn:1});for(let k=2;k<=n;k++){out.push({key:S0+'#'+k,p:PN[S0],pn:k});out.push({key:E0+'#'+k,p:PN[E0],pn:k})}continue}
@@ -434,7 +434,7 @@ const mn=(b,a,c)=>T(b,a)&&T(b,c)?(T(b,c)-T(b,a))/60000:null;
 let TO=null,TS=false,goNext=true;
 /* ringkasan masterbatch, sama dengan sheet MB Rincian Durasi */
 function rincianMB(s,i){const b=s.batches[i],ok=d=>d.filter(x=>x[1]!=null);
-return[{id:'om',l:'Open Mill',v:mn(b,'mmsk','mlr'),d:ok([['Batch masuk sampai timer mulai',mn(b,'mmsk','mtm')],['Timer',mn(b,'mtm','mts')],['Timer selesai sampai mulai potong',mn(b,'mts','mpt')],['Mulai potong sampai masuk anti tack',mn(b,'mpt','mat')],['Masuk anti tack sampai lepas dari roll',mn(b,'mat','mlr')]])},
+return[{id:'om',l:'Open Mill',v:mn(b,'mmsk','mlr'),d:ok([['Batch masuk sampai mulai potong',mn(b,'mmsk','mpt')],['Batch masuk sampai timer mulai',mn(b,'mmsk','mtm')],['Timer',mn(b,'mtm','mts')],['Timer selesai sampai mulai potong',mn(b,'mts','mpt')],['Mulai potong sampai masuk anti tack',mn(b,'mpt','mat')],['Masuk anti tack sampai lepas dari roll',mn(b,'mat','mlr')]])},
 {id:'cv',l:'Conveyor',v:mn(b,'mat','mcm'),d:[]},
 {id:'ct',l:'Cutting dan timbang',v:mn(b,'mcm','mop'),d:ok([['Mesin cutting',mn(b,'mcm','mck')],['Operator setelah mesin selesai',mn(b,'mck','mop')]])}]}
 /* cycle line masterbatch = CT Banbury: jarak Batch Masuk dari batch sebelumnya */
@@ -479,6 +479,7 @@ return'<div class="bmeta"><div class="grid">'+
 '<label>kg/batch<input data-f="kg" data-sug="kg" inputmode="decimal" value="'+esc(b.kg)+'" autocomplete="off"></label>'+
 '<label>Target tumpukan (kg)<input data-f="tgt" inputmode="decimal" value="'+esc(b.tgt||'')+'" autocomplete="off"></label>'+
 '<label>Sesi<select data-f="sesi"><option'+(b.sesi==='Pagi'?' selected':'')+'>Pagi</option><option'+(b.sesi==='Siang'?' selected':'')+'>Siang</option></select></label></div>'+
+chk('timer',b.timer,'Pakai timer open mill (Timer Mulai dan Timer Selesai ikut dicatat)')+
 chk('awal',b.awal,'Awal type (open mill menunggu batch kedua, cuma Batch Masuk yang dicatat)')+
 chk('akhir',b.akhir,'Akhir type (lembaran ini menghabiskan sisa di roll)')+
 (i>0?chk('skip',b.skip,'Ada batch terlewat sebelum ini'):'')+
@@ -515,7 +516,7 @@ const sl=mn(b,'sir','load');
 const tiles=mb?rincianMB(s,i).concat([{l:'Cycle line',v:cycleMB(s,i)},{l:'Karet jatuh',v:b.awal?null:0,txt:(b.kj||[]).length+' kali',short:String((b.kj||[]).length)}]).filter(x=>x.v!=null):rincian(s,i).concat([{l:'Jarak antar Batch',v:jarak(s,i)},{l:'Sirine ke Loading',v:sl,txt:sl==null?null:(sl>0?'+':'')+md(sl),short:sl==null?null:(sl>0?'+':'')+dur(sl*60)},{l:'Batch berurutan',v:0,txt:sameRun+'/8'}]).filter(x=>x.v!=null);
 const tOpen=tiles.find(x=>x.id&&x.id===TO&&x.d.length);
 const mo=metaOpen(b);
-const flags=(b.awal?', awal type':'')+(b.akhir?', akhir type':'')+(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
+const flags=(b.mb&&b.timer?', pakai timer':'')+(b.awal?', awal type':'')+(b.akhir?', akhir type':'')+(b.skip&&i>0?', batch terlewat':'')+(s.line==='Line 3'&&b.cal===false?', tanpa callender':'')+(b.note?', ada catatan':'');
 const meta=mb?metaMB(s,b,i,mo,flags):mo?'<div class="bmeta"><div class="grid">'+
 '<label class="wide">Tipe<input data-f="tipe" data-sug="tipe" value="'+esc(b.tipe)+'" placeholder="TN 7052" autocomplete="off"></label>'+
 '<label>kg/batch<input data-f="kg" data-sug="kg" inputmode="decimal" value="'+esc(b.kg)+'" autocomplete="off"></label>'+
@@ -606,7 +607,7 @@ $('#bpage').addEventListener('input',e=>{const b=act(),f=e.target.dataset.f;
 if(e.target.dataset.exnote){b.note=e.target.value;save(ses());return}
 if(e.target.dataset.kgp!=null){b.kgp=kgArr(b);b.kgp[+e.target.dataset.kgp]=e.target.value;save(ses());const w=$('#kgwbox');if(w)w.innerHTML=kgWarn(b);return}
 if(e.target.dataset.sz){const[k,g]=e.target.dataset.sz.split(':');MO.add(b.id);b.sz=szArr(b);b.sz[+k][g]=e.target.value;save(ses());return}
-if(f){MO.add(b.id);b[f]=e.target.type==='checkbox'?e.target.checked:e.target.value;save(ses());if(f==='cal'||f==='pn'||f==='sesi'||f==='skip'||f==='awal'||f==='akhir')render();else if(f==='tipe')renderTabs();return}
+if(f){MO.add(b.id);b[f]=e.target.type==='checkbox'?e.target.checked:e.target.value;save(ses());if(f==='cal'||f==='pn'||f==='sesi'||f==='skip'||f==='awal'||f==='akhir'||f==='timer')render();else if(f==='tipe')renderTabs();return}
 if(e.target.dataset.a==='note'){const k=e.target.closest('.pt').dataset.k;b.t[k]=Object.assign({t:null,m:false},ent(b,k),{n:e.target.value});save(ses())}});
 $('#bpage').addEventListener('change',()=>lists());
 $('#f-date').addEventListener('input',e=>{const s=ses();s.date=e.target.value;save(s)});
@@ -763,6 +764,7 @@ const RINCIAN = (function () {
         { k: 'awal', h: 'Awal type', f: ada(M, 'G') },
         { k: 'akhir', h: 'Akhir type', f: ada(M, 'H') },
         { k: 'om', h: 'Open Mill total (I → N)', f: selM('I', 'N'), t: 'm', g: 'Open Mill' },
+        { k: 'omKePotong', h: 'Batch masuk sampai mulai potong (I → L)', f: selM('I', 'L'), t: 'm', g: 'Open Mill' },
         { k: 'omTimer', h: 'Batch masuk sampai timer mulai (I → J)', f: selM('I', 'J'), t: 'm', g: 'Open Mill' },
         { k: 'timer', h: 'Timer (J → K)', f: selM('J', 'K'), t: 'm', g: 'Open Mill' },
         { k: 'omPotong', h: 'Timer selesai sampai mulai potong (K → L)', f: selM('K', 'L'), t: 'm', g: 'Open Mill' },
@@ -923,10 +925,10 @@ function nilaiMB(rows){const T_=(v,j)=>v[j]===''||v[j]==null?null:xTime(v[j]),is
 return rows.map((x,i)=>{const v=x.values,p=i?rows[i-1].values:null,t=j=>T_(v,j),tp=j=>p?T_(p,j):null,d=(a,c)=>{const m=t(a),n=t(c);return m!=null&&n!=null?n-m:null};
 const awal=String(v[6]==null?'':v[6]),num=y=>{if(y===''||y==null)return null;const n=Number(String(y).replace(',','.'));return isNaN(n)?null:n};
 return{no:num(v[0]),tipe:v[3]==null?'':String(v[3]),kg:num(v[4]),akhir:String(v[7]==null?'':v[7]),tidak:v[20]==null?'':String(v[20]),catatan:v[19]==null?'':String(v[19]),
-om:d(8,13),omTimer:d(8,9),timer:d(9,10),omPotong:d(10,11),omAnti:d(11,12),omSisa:d(12,13),conv:d(12,14),cut:d(14,16),mesin:d(14,15),opr:d(15,16),
+om:d(8,13),omKePotong:d(8,11),omTimer:d(8,9),timer:d(9,10),omPotong:d(10,11),omAnti:d(11,12),omSisa:d(12,13),conv:d(12,14),cut:d(14,16),mesin:d(14,15),opr:d(15,16),
 cycle:t(8)!=null&&tp(8)!=null&&awal===''?t(8)-tp(8):null,omTunggu:t(8)!=null&&tp(13)!=null&&awal===''?t(8)-tp(13):null,cutTunggu:t(14)!=null&&tp(16)!=null?t(14)-tp(16):null,karet:num(v[17]),
 awalB:awal!=='',mmsk:t(8)}})}
-const LAP_MB=[['cycle','Cycle line (CT Banbury)','Cycle line',[]],['om','Open Mill','Open Mill',[['omTimer','Batch masuk sampai timer mulai'],['timer','Timer'],['omPotong','Timer selesai sampai mulai potong'],['omAnti','Mulai potong sampai masuk anti tack'],['omSisa','Masuk anti tack sampai lepas dari roll']]],
+const LAP_MB=[['cycle','Cycle line (CT Banbury)','Cycle line',[]],['om','Open Mill','Open Mill',[['omKePotong','Batch masuk sampai mulai potong'],['omTimer','Batch masuk sampai timer mulai'],['timer','Timer'],['omPotong','Timer selesai sampai mulai potong'],['omAnti','Mulai potong sampai masuk anti tack'],['omSisa','Masuk anti tack sampai lepas dari roll']]],
 ['conv','Conveyor','Conveyor',[]],['cut','Cutting dan timbang','Cutting dan timbang',[['mesin','Mesin cutting'],['opr','Operator setelah mesin selesai']]],
 ['omTunggu','Open mill menunggu batch','Cycle line',[]],['cutTunggu','Cutting menunggu karet','Cycle line',[]]];
 function lapSheetMB(s,sb){const RD=RINCIAN.mb,n=Math.max(1,sb.length),Q="'"+RD.sheet+"'!",R=k=>Q+'$'+kolomRincian('mb',k)+'$5:$'+kolomRincian('mb',k)+'$'+(4+n);
